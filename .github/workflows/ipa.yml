@@ -1,0 +1,55 @@
+name: Compilar IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency:
+  group: ipa
+  cancel-in-progress: true
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache de VLCKit
+        uses: actions/cache@v4
+        with:
+          path: spm
+          key: spm-vlckit-3.6.0
+      - name: XcodeGen
+        run: |
+          set -euo pipefail
+          command -v xcodegen >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          xcodegen generate
+          xcodebuild -version
+      - name: Compilar
+        run: |
+          set -o pipefail
+          xcodebuild -project BalooTV.xcodeproj -scheme BalooTV -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build -clonedSourcePackagesDirPath spm \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO build 2>&1 | tee compilacion.log
+      - name: Errores de compilación
+        if: failure()
+        run: |
+          { echo '## Errores'; echo '```'; grep -E 'error:' compilacion.log | sort -u | head -60; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Empaquetar IPA
+        run: |
+          set -euo pipefail
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/BalooTV.app Payload/
+          # VLCKit tiene que ir dentro de la app (o estar enlazado estático).
+          ls Payload/BalooTV.app/Frameworks 2>/dev/null || true
+          if otool -L Payload/BalooTV.app/BalooTV | grep -q MobileVLCKit; then
+            test -d Payload/BalooTV.app/Frameworks/MobileVLCKit.framework
+          fi
+          zip -qry BalooTV.ipa Payload
+          ls -lh BalooTV.ipa
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v0.1.0-$GITHUB_RUN_NUMBER" BalooTV.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "BalooTV iOS 0.1.0 ($GITHUB_RUN_NUMBER)" --notes "IPA sin firmar, para SideStore o LiveContainer."

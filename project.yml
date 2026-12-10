@@ -1,0 +1,49 @@
+name: BalooTV
+options:
+  bundleIdPrefix: app.balootv
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  VLCKitSPM:
+    url: https://github.com/tylerjonesio/vlckit-spm
+    exactVersion: 3.6.0
+targets:
+  BalooTV:
+    type: application
+    platform: iOS
+    sources:
+      - BalooTV
+    info:
+      path: Config/Info.plist
+      properties:
+        CFBundleDisplayName: BalooTV
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleDevelopmentRegion: es
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: Para reproducir desde servidores de tu red local.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.balootv.ios
+        PRODUCT_NAME: BalooTV
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    dependencies:
+      - package: VLCKitSPM
+        product: VLCKitSPM
