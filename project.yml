@@ -22,6 +22,8 @@ targets:
         CFBundleDevelopmentRegion: es
         UILaunchScreen: {}
         UIBackgroundModes: [audio]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
@@ -38,7 +40,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.balootv.ios
         PRODUCT_NAME: BalooTV
-        MARKETING_VERSION: "0.1.0"
+        MARKETING_VERSION: "0.2.0"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"

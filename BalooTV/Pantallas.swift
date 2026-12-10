@@ -1,72 +1,178 @@
 import SwiftUI
 
-struct Inicio: View {
-    @EnvironmentObject private var almacen: Almacen
+/// Mira si hay una versión nueva en las Releases del repositorio.
+@MainActor
+final class Actualizador: ObservableObject {
+    @Published var nueva: (nombre: String, url: URL)?
 
-    private var filas: [Fila] {
-        [Catalogo.peliculas[0], Catalogo.series[0], Catalogo.peliculas[1], Catalogo.series[1], Catalogo.filasAnime[0], Catalogo.peliculas[3], Catalogo.series[3]]
+    func mirar() async {
+        guard let (j, codigo) = await Red.json("https://api.github.com/repos/iOSbalance97/BalooTV/releases/latest"), codigo == 200,
+              let etiqueta = j["tag_name"].texto, let n = Int(etiqueta.components(separatedBy: "-").last ?? ""),
+              let mia = Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""), n > mia,
+              etiqueta != UserDefaults.standard.string(forKey: "versionSaltada"),
+              let url = URL(string: j["html_url"].texto ?? "") else { return }
+        nueva = (nombre: etiqueta, url: url)
     }
 
-    private func nombre(_ f: Fila) -> String {
-        if f.anime { return "Anime de esta temporada" }
-        return f.nombre + (f.tipo == .pelicula ? " · Películas" : " · Series")
+    func saltar() {
+        UserDefaults.standard.set(nueva?.nombre, forKey: "versionSaltada")
+        nueva = nil
+    }
+}
+
+struct Inicio: View {
+    @EnvironmentObject private var almacen: Almacen
+    @EnvironmentObject private var trakt: Trakt
+    @StateObject private var actualizador = Actualizador()
+
+    private var filas: [Fila] {
+        func con(_ f: Fila, _ nombre: String) -> Fila {
+            Fila(id: f.id, nombre: nombre, tipo: f.tipo, orden: f.orden, extra: f.extra, estrenoDias: f.estrenoDias,
+                 temporadaAnime: f.temporadaAnime, tendencia: f.tendencia, anime: f.anime, aniList: f.aniList)
+        }
+        let p = Catalogo.peliculas, s = Catalogo.series
+        return [con(p[0], "Estrenos de cine"), con(s[0], "Estrenos de series"), con(p[1], "Películas más vistas"), con(s[1], "Series más vistas"),
+                con(Catalogo.filasAnime[0], "Anime de esta temporada"), con(p[3], "Películas imprescindibles"), con(s[3], "Series imprescindibles")]
     }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
-                if !almacen.seguirViendo.isEmpty { SeguirViendo(lista: almacen.seguirViendo) }
-                ForEach(filas) { f in
-                    FilaCatalogo(fila: Fila(id: f.id, nombre: nombre(f), tipo: f.tipo, orden: f.orden, extra: f.extra,
-                                            estrenoDias: f.estrenoDias, temporadaAnime: f.temporadaAnime,
-                                            tendencia: f.tendencia, anime: f.anime))
-                }
+                if let n = actualizador.nueva { banda(n.url) }
+                let seguir = almacen.seguirViendo
+                if !seguir.isEmpty { SeguirViendo(lista: seguir) }
+                ForEach(almacen.c.ideas) { f in FilaCarteles(nombre: f.nombre, titulos: f.titulos) }
+                let semana = almacen.c.semana.filter { $0.fecha > Calendar.current.startOfDay(for: Date()) }
+                if !semana.isEmpty { FilaEmisiones(nombre: "Episodios de esta semana", lista: semana) }
+                let estrenos = almacen.c.estrenos.filter { $0.fecha > Date() }
+                if !estrenos.isEmpty { FilaEmisiones(nombre: "Próximos estrenos", lista: estrenos) }
+                if !almacen.c.historial.isEmpty { ultimos }
+                ForEach(filas) { FilaCatalogo(fila: $0) }
             }
             .padding(.vertical, 12)
         }
+        .refreshable { await trakt.sincronizar() }
         .background(Tema.fondo.ignoresSafeArea())
         .navigationTitle("BalooTV")
+        .toolbar {
+            NavigationLink { Ajustes() } label: { Image(systemName: "gearshape") }.accessibilityLabel("Ajustes")
+        }
+        .task { await actualizador.mirar() }
+    }
+
+    private func banda(_ url: URL) -> some View {
+        HStack {
+            Text("Hay una versión nueva").font(.subheadline.weight(.semibold))
+            Spacer()
+            Button("Más tarde") { actualizador.saltar() }
+            Link("Descargar", destination: url).bold()
+        }
+        .padding(14)
+        .background(Tema.superficie, in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 16)
+    }
+
+    private var ultimos: some View {
+        var ids = Set<String>()
+        let l = almacen.c.historial.prefix(60).map { $0.pedido.titulo }.filter { $0.poster != nil && ids.insert($0.id).inserted }
+        return VStack(alignment: .leading, spacing: 6) {
+            NavigationLink { HistorialView() } label: {
+                HStack {
+                    Text("Lo último que has visto").font(.title3.bold())
+                    Image(systemName: "chevron.right").font(.subheadline.bold())
+                }
+                .padding(.horizontal, 16)
+            }
+            .buttonStyle(.plain)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 10) {
+                    ForEach(Array(l.prefix(15))) { t in NavigationLink(value: t) { Cartel(titulo: t, ancho: 90) }.buttonStyle(.plain) }
+                }
+                .padding(.horizontal, 16)
+            }
+            .frame(height: 138)
+        }
     }
 }
 
 struct SeguirViendo: View {
-    let lista: [Progreso]
+    let lista: [Almacen.Tarjeta]
     @EnvironmentObject private var almacen: Almacen
+    @State private var viendo: Pedido?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Seguir viendo").font(.title3.bold()).padding(.horizontal, 16)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 12) {
-                    ForEach(lista) { p in
-                        NavigationLink(value: p.pedido.titulo) { TarjetaEnCurso(p: p) }
+                    ForEach(lista) { x in
+                        NavigationLink(value: x.pedido.titulo) { TarjetaEnCurso(x: x) }
                             .buttonStyle(.plain)
                             .contextMenu {
-                                Button("Quitar de Seguir viendo", systemImage: "xmark", role: .destructive) {
-                                    almacen.olvidar(p.pedido.titulo)
-                                }
+                                Button("Reproducir", systemImage: "play.fill") { viendo = x.pedido }
+                                Button("Marcar como visto", systemImage: "eye") { almacen.marcar(x.pedido, true) }
+                                Button("Quitar de Seguir viendo", systemImage: "xmark", role: .destructive) { almacen.quitarDeSeguir(x.pedido.titulo) }
                             }
                     }
                 }
                 .padding(.horizontal, 16)
             }
-            .frame(height: 165)
+            .frame(height: 178)
         }
+        .fullScreenCover(item: $viendo) { ReproductorView(pedido: $0) }
     }
 }
 
+extension Pedido: Identifiable {
+    var id: String { clave }
+}
+
 struct TarjetaEnCurso: View {
-    let p: Progreso
+    let x: Almacen.Tarjeta
+
+    private var pie: String {
+        let queda = x.progreso.map { $0.quedan < 1 ? "menos de 1 min" : Textos.duracion($0.quedan) } ?? "Siguiente episodio"
+        return [x.pedido.etiqueta, queda].compactMap { $0 }.joined(separator: " · ")
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Imagen(url: TMDB.imagen(p.pedido.titulo.fondo ?? p.pedido.titulo.poster, "w780"))
+        VStack(alignment: .leading, spacing: 4) {
+            Imagen(url: TMDB.imagen(x.pedido.titulo.fondo ?? x.pedido.titulo.poster, "w780"))
                 .frame(width: 230, height: 129)
                 .overlay(alignment: .bottom) {
-                    ProgressView(value: p.parte).tint(Tema.acento).padding(8)
+                    if let p = x.progreso { ProgressView(value: p.parte).tint(Tema.acento).padding(8) }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 12))
-            Text(p.pedido.rotulo).font(.footnote.weight(.medium)).lineLimit(1).frame(width: 230, alignment: .leading)
+            Text(x.pedido.titulo.nombre).font(.footnote.weight(.semibold)).lineLimit(1)
+            Text(pie).font(.caption).foregroundStyle(Tema.texto2).lineLimit(1)
+        }
+        .frame(width: 230, alignment: .leading)
+    }
+}
+
+struct FilaEmisiones: View {
+    let nombre: String
+    let lista: [Emision]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(nombre).font(.title3.bold()).padding(.horizontal, 16)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 10) {
+                    ForEach(lista) { e in
+                        NavigationLink(value: e.pedido.titulo) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Cartel(titulo: e.pedido.titulo)
+                                Text(Fechas.corta(e.fecha)).font(.caption.weight(.semibold))
+                                Text(e.pedido.etiqueta ?? "").font(.caption2).foregroundStyle(Tema.texto2)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .frame(height: 208)
         }
     }
 }
@@ -74,6 +180,9 @@ struct TarjetaEnCurso: View {
 struct CatalogoView: View {
     @State private var portada = Portada.peliculas
     @State private var plataforma: Int?
+    @AppStorage("modoAvanzado") private var avanzado = false
+    @AppStorage("generos-movie") private var generosP = ""
+    @AppStorage("generos-tv") private var generosS = ""
 
     var body: some View {
         ScrollView {
@@ -89,6 +198,7 @@ struct CatalogoView: View {
                 }
             }
             .padding(.vertical, 12)
+            .id("\(avanzado)\(generosP)\(generosS)")
         }
         .background(Tema.fondo.ignoresSafeArea())
         .navigationTitle("Catálogo")
@@ -109,8 +219,8 @@ struct CatalogoView: View {
         return Button { plataforma = id } label: {
             Text(nombre).font(.subheadline.weight(.medium))
                 .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(elegido ? Color.white : Color.white.opacity(0.10), in: Capsule())
-                .foregroundStyle(elegido ? Color.black : Color.white)
+                .background(elegido ? Color.primary : Tema.translucido, in: Capsule())
+                .foregroundStyle(elegido ? Tema.fondo : Color.primary)
         }
         .buttonStyle(.plain)
     }
@@ -118,16 +228,18 @@ struct CatalogoView: View {
 
 struct MiLista: View {
     @EnvironmentObject private var almacen: Almacen
+    @EnvironmentObject private var trakt: Trakt
 
     var body: some View {
         ScrollView {
-            if almacen.lista.isEmpty {
-                ContentUnavailableView("Tu lista está vacía", systemImage: "bookmark", description: Text("Guarda títulos desde su ficha."))
+            if almacen.c.lista.isEmpty {
+                ContentUnavailableView("Aún no tienes nada apuntado", systemImage: "bookmark", description: Text("Busca un título y pulsa Apuntar en su ficha."))
                     .padding(.top, 80)
             } else {
-                Rejilla(titulos: almacen.lista)
+                Rejilla(titulos: almacen.c.lista)
             }
         }
+        .refreshable { await trakt.sincronizar() }
         .background(Tema.fondo.ignoresSafeArea())
         .navigationTitle("Mi lista")
     }
@@ -157,7 +269,7 @@ struct Buscar: View {
 
     private func buscar() async {
         error = nil
-        let t = texto.trimmingCharacters(in: .whitespaces)
+        let t = texto.limpio
         guard t.count > 1 else { peliculas = []; series = []; return }
         try? await Task.sleep(for: .milliseconds(350))
         if Task.isCancelled { return }
@@ -174,65 +286,128 @@ struct Buscar: View {
     }
 }
 
-struct Ajustes: View {
+struct HistorialView: View {
     @EnvironmentObject private var almacen: Almacen
-    @AppStorage("claveTMDB") private var clave = ""
-    @AppStorage("soloEspanol") private var soloEspanol = false
-    @State private var direccion = ""
-    @State private var ocupado = false
-    @State private var mensaje: String?
+    @State private var texto = ""
+    @State private var tipo: Tipo?
+
+    private struct Mes: Identifiable {
+        let mes: String
+        var vistos: [Visto]
+        var id: String { mes }
+    }
+
+    private var meses: [Mes] {
+        let t = texto.normalizado
+        var r: [Mes] = []
+        for v in almacen.c.historial {
+            if let tipo, v.pedido.titulo.tipo != tipo { continue }
+            if !t.isEmpty && !v.pedido.titulo.nombre.normalizado.contains(t) { continue }
+            let m = Fechas.mes(v.fecha)
+            if r.last?.mes == m { r[r.count - 1].vistos.append(v) } else { r.append(Mes(mes: m, vistos: [v])) }
+        }
+        return r
+    }
 
     var body: some View {
-        Form {
-            Section {
-                ForEach(almacen.addons) { a in
-                    VStack(alignment: .leading) {
-                        Text(a.nombre)
-                        // Solo el sitio: el resto de la dirección puede llevar una clave.
-                        Text(URL(string: a.base)?.host ?? "").font(.caption).foregroundStyle(.secondary)
+        List {
+            Picker("Tipo", selection: $tipo) {
+                Text("Todo").tag(Tipo?.none)
+                Text("Películas").tag(Tipo?.some(.pelicula))
+                Text("Series").tag(Tipo?.some(.serie))
+            }
+            .pickerStyle(.segmented)
+            .listRowBackground(Color.clear)
+            ForEach(meses) { m in
+                Section(m.mes) {
+                    ForEach(m.vistos) { v in
+                        NavigationLink(value: v.pedido.titulo) { fila(v) }
+                            .swipeActions {
+                                Button("No visto", role: .destructive) { almacen.quitarVez(v) }
+                            }
                     }
                 }
-                .onDelete { almacen.quitarAddons($0) }
-                .onMove { almacen.moverAddons($0, $1) }
-                TextField("Dirección del addon (manifest.json)", text: $direccion)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                Button(ocupado ? "Comprobando…" : "Añadir addon") { Task { await anadir() } }
-                    .disabled(ocupado || direccion.isEmpty)
-                if let mensaje { Text(mensaje).font(.footnote).foregroundStyle(.secondary) }
-            } header: {
-                Text("Fuentes")
-            } footer: {
-                Text("BalooTV no trae contenido ni fuentes: reproduce lo que tú conectes y tengas derecho a ver.")
-            }
-            Section("Reproducción") {
-                Toggle("Enseñar solo fuentes en español", isOn: $soloEspanol)
-            }
-            Section("TMDB") {
-                SecureField("Clave de TMDB", text: $clave)
-            }
-            Section {
-                Text("BalooTV para iOS, basada en BalooTV y NuvioTV. Licencia GPL-3.0. Usa la API de TMDB, pero TMDB no la respalda ni la certifica.")
-                    .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .scrollContentBackground(.hidden)
         .background(Tema.fondo.ignoresSafeArea())
-        .navigationTitle("Ajustes")
-        .toolbar { EditButton() }
+        .navigationTitle("Historial")
+        .searchable(text: $texto, prompt: "Buscar en tu historial")
+        .overlay {
+            if almacen.c.historial.isEmpty { ContentUnavailableView("Nada todavía", systemImage: "clock", description: Text("Lo que veas o marques como visto aparecerá aquí.")) }
+        }
     }
 
-    private func anadir() async {
-        ocupado = true
-        defer { ocupado = false }
-        do {
-            let a = try await Addons.instalar(direccion)
-            almacen.poner(a)
-            direccion = ""
-            mensaje = a.daEnlaces || a.daSubtitulos ? "\(a.nombre), añadido." : "\(a.nombre), añadido, pero no da vídeos ni subtítulos."
-        } catch let e {
-            mensaje = e.localizedDescription
+    private func fila(_ v: Visto) -> some View {
+        HStack(spacing: 12) {
+            Imagen(url: TMDB.imagen(v.pedido.titulo.poster, "w154")).frame(width: 44, height: 66).clipShape(RoundedRectangle(cornerRadius: 6))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(v.pedido.titulo.nombre).font(.subheadline.weight(.semibold))
+                if let e = v.pedido.etiqueta { Text([e, v.pedido.nombreEpisodio].compactMap { $0 }.joined(separator: " · ")).font(.caption) }
+                Text(Fechas.corta(v.fecha) + ", " + Fechas.hora(v.fecha)).font(.caption).foregroundStyle(.secondary)
+            }
         }
+    }
+}
+
+struct DescargasView: View {
+    @EnvironmentObject private var descargas: Descargas
+    @State private var viendo: Pedido?
+
+    var body: some View {
+        List {
+            ForEach(descargas.lista) { d in
+                fila(d)
+                    .contentShape(Rectangle())
+                    .onTapGesture { if d.estado == .completa { viendo = d.pedido } }
+                    .swipeActions {
+                        Button("Borrar", role: .destructive) { descargas.borrar(d) }
+                    }
+            }
+            if descargas.ocupado > 0 {
+                Text("Ocupan \(Textos.tamano(descargas.ocupado))").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Tema.fondo.ignoresSafeArea())
+        .navigationTitle("Descargas")
+        .overlay {
+            if descargas.lista.isEmpty {
+                ContentUnavailableView("Nada descargado", systemImage: "arrow.down.circle", description: Text("Lo que descargues desde la ficha aparece aquí y se puede ver sin conexión."))
+            }
+        }
+        .fullScreenCover(item: $viendo) { ReproductorView(pedido: $0) }
+    }
+
+    private func estado(_ d: Descarga) -> String {
+        switch d.estado {
+        case .cola: return "En cola"
+        case .bajando: return d.total > 0 ? "\(Int(d.parte * 100)) % · \(Textos.tamano(d.bytes)) de \(Textos.tamano(d.total))" : "Bajando · \(Textos.tamano(d.bytes))"
+        case .pausada: return "En pausa"
+        case .fallida: return d.causa ?? "Ha fallado"
+        case .completa: return Textos.tamano(d.total)
+        }
+    }
+
+    private func fila(_ d: Descarga) -> some View {
+        HStack(spacing: 12) {
+            Imagen(url: TMDB.imagen(d.pedido.titulo.poster, "w154")).frame(width: 50, height: 75).clipShape(RoundedRectangle(cornerRadius: 6))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(d.pedido.rotulo).font(.subheadline.weight(.semibold)).lineLimit(2)
+                if !d.linea.isEmpty { Text(d.linea).font(.caption).foregroundStyle(.secondary) }
+                Text(estado(d)).font(.caption).foregroundStyle(d.estado == .fallida ? Color.red : Color.secondary)
+                if d.estado == .bajando || d.estado == .pausada { ProgressView(value: d.parte).tint(Tema.acento) }
+            }
+            Spacer()
+            switch d.estado {
+            case .bajando, .cola: icono("pause.circle", "Pausar") { descargas.pausar(d) }
+            case .pausada, .fallida: icono("arrow.clockwise.circle", "Seguir descargando") { descargas.reanudar(d) }
+            case .completa: icono("play.circle.fill", "Ver") { viendo = d.pedido }
+            }
+        }
+    }
+
+    private func icono(_ n: String, _ texto: String, _ f: @escaping () -> Void) -> some View {
+        Button(action: f) { Image(systemName: n).font(.title2) }.buttonStyle(.borderless).accessibilityLabel(texto)
     }
 }

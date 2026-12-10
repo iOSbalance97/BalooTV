@@ -24,7 +24,15 @@ enum TMDB {
         return d
     }()
 
-    private static func pedir<T: Decodable>(_ ruta: String, _ parametros: [String: String] = [:], como: T.Type = T.self) async throws -> T {
+    private static func datos(_ ruta: String, _ parametros: [String: String]) async throws -> Any {
+        try JSONSerialization.jsonObject(with: try await bajar(ruta, parametros))
+    }
+
+    private static func pedir<T: Decodable>(_ ruta: String, _ parametros: [String: String] = [:]) async throws -> T {
+        try decodificador.decode(T.self, from: try await bajar(ruta, parametros))
+    }
+
+    private static func bajar(_ ruta: String, _ parametros: [String: String]) async throws -> Data {
         let clave = Almacen.claveTMDB
         guard !clave.isEmpty else { throw ErrorTMDB.sinClave }
         var c = URLComponents(string: "https://api.themoviedb.org/3/\(ruta)")!
@@ -41,7 +49,7 @@ enum TMDB {
         let codigo = (r as? HTTPURLResponse)?.statusCode ?? 0
         if codigo == 401 { throw ErrorTMDB.claveMala }
         guard (200..<300).contains(codigo) else { throw ErrorTMDB.respuesta(codigo) }
-        return try decodificador.decode(T.self, from: datos)
+        return datos
     }
 
     // MARK: lo que responde TMDB
@@ -69,33 +77,8 @@ enum TMDB {
                           generos: genreIds ?? [], idioma: originalLanguage)
         }
     }
-    private struct FichaDTO: Decodable {
-        struct Genero: Decodable { let id: Int; let name: String }
-        struct Temporada: Decodable { let seasonNumber: Int }
-        struct Ids: Decodable { let imdbId: String? }
-        struct Persona: Decodable { let name: String }
-        struct Reparto: Decodable { let cast: [Persona]? }
-        let id: Int
-        let title: String?
-        let name: String?
-        let originalTitle: String?
-        let originalName: String?
-        let posterPath: String?
-        let backdropPath: String?
-        let overview: String?
-        let voteAverage: Double?
-        let releaseDate: String?
-        let firstAirDate: String?
-        let originalLanguage: String?
-        let runtime: Int?
-        let genres: [Genero]?
-        let seasons: [Temporada]?
-        let externalIds: Ids?
-        let credits: Reparto?
-        let recommendations: Pagina?
-    }
     private struct TemporadaDTO: Decodable {
-        struct Ep: Decodable { let episodeNumber: Int; let name: String?; let overview: String?; let stillPath: String? }
+        struct Ep: Decodable { let episodeNumber: Int; let name: String?; let overview: String?; let stillPath: String?; let airDate: String? }
         let episodes: [Ep]
     }
 
@@ -118,29 +101,99 @@ enum TMDB {
             .map { $0.titulo(tipo) }
     }
 
+    /// Cualquier respuesta de TMDB, sin definirla.
+    static func crudo(_ ruta: String, _ parametros: [String: String] = [:]) async throws -> J {
+        J(try await datos(ruta, parametros))
+    }
+
+    static func titulo(_ j: J, _ tipo: Tipo) -> Titulo? {
+        guard let id = j["id"].entero, let nombre = j["title"].texto ?? j["name"].texto else { return nil }
+        let fecha = j["release_date"].texto ?? j["first_air_date"].texto ?? ""
+        let generos = j["genre_ids"].hay ? j["genre_ids"].lista.compactMap { $0.entero } : j["genres"].lista.compactMap { $0["id"].entero }
+        return Titulo(tmdb: id, tipo: tipo, nombre: nombre, poster: j["poster_path"].texto, fondo: j["backdrop_path"].texto,
+                      sinopsis: j["overview"].texto, nota: j["vote_average"].doble,
+                      anio: fecha.count >= 4 ? String(fecha.prefix(4)) : nil, generos: generos, idioma: j["original_language"].texto)
+    }
+
     static func ficha(_ tipo: Tipo, _ id: Int) async throws -> Ficha {
-        let f: FichaDTO = try await pedir("\(tipo.rawValue)/\(id)", ["append_to_response": "external_ids,credits,recommendations"])
-        let fecha = f.releaseDate ?? f.firstAirDate ?? ""
-        let sinopsis = f.overview ?? ""
-        let titulo = Titulo(tmdb: f.id, tipo: tipo, nombre: f.title ?? f.name ?? "", poster: f.posterPath, fondo: f.backdropPath,
-                            sinopsis: sinopsis.isEmpty ? nil : sinopsis, nota: f.voteAverage,
-                            anio: fecha.count >= 4 ? String(fecha.prefix(4)) : nil,
-                            generos: (f.genres ?? []).map { $0.id }, idioma: f.originalLanguage)
-        let imdb = f.externalIds?.imdbId
-        return Ficha(titulo: titulo, imdb: (imdb ?? "").isEmpty ? nil : imdb,
-                     generos: (f.genres ?? []).map { $0.name }, minutos: f.runtime,
-                     temporadas: (f.seasons ?? []).map { $0.seasonNumber }.filter { $0 > 0 },
-                     reparto: (f.credits?.cast ?? []).prefix(6).map { $0.name },
-                     parecidos: (f.recommendations?.results ?? []).filter { $0.posterPath != nil }.map { $0.titulo(tipo) },
-                     original: f.originalTitle ?? f.originalName)
+        let anexos = "external_ids,credits,recommendations,videos,watch/providers" + (tipo == .pelicula ? ",keywords" : "")
+        let j = try await crudo("\(tipo.rawValue)/\(id)", ["append_to_response": anexos, "include_video_language": "es,en"])
+        guard let t = titulo(j, tipo) else { throw ErrorTMDB.respuesta(404) }
+        let temporadas = j["seasons"].lista.compactMap { x -> Ficha.Temporada? in
+            guard let n = x["season_number"].entero, n > 0 else { return nil }
+            return Ficha.Temporada(numero: n, estreno: x["air_date"].texto.flatMap { Fechas.dia($0) })
+        }
+        let videos = j["videos"]["results"].lista.filter { $0["site"].texto == "YouTube" && $0["type"].texto == "Trailer" }
+        let trailer = (videos.first { $0["iso_639_1"].texto == "es" } ?? videos.first)?["key"].texto
+        let plataformas = j["watch/providers"]["results"]["ES"]["flatrate"].lista.compactMap { x -> (nombre: String, logo: String)? in
+            guard let n = x["provider_name"].texto, let l = x["logo_path"].texto else { return nil }
+            return (nombre: n, logo: l)
+        }
+        let claves = j["keywords"]["keywords"].lista.compactMap { $0["id"].entero }
+        var escena: String?
+        if claves.contains(179430) { escena = "Escena después de los créditos" } else if claves.contains(179431) { escena = "Escena durante los créditos" }
+        return Ficha(titulo: t, imdb: j["external_ids"]["imdb_id"].texto, generos: j["genres"].lista.compactMap { $0["name"].texto },
+                     minutos: j["runtime"].entero ?? j["episode_run_time"].lista.first?.entero, temporadas: temporadas,
+                     reparto: j["credits"]["cast"].lista.prefix(6).compactMap { $0["name"].texto },
+                     parecidos: j["recommendations"]["results"].lista.compactMap { titulo($0, tipo) }.filter { $0.poster != nil },
+                     original: j["original_title"].texto ?? j["original_name"].texto,
+                     coleccion: j["belongs_to_collection"]["id"].entero,
+                     trailer: trailer.flatMap { URL(string: "https://www.youtube.com/watch?v=\($0)") },
+                     plataformas: Array(plataformas.prefix(5)), poscreditos: escena)
+    }
+
+    /// Las películas de una saga, por orden de estreno.
+    static func saga(_ id: Int) async -> [Titulo] {
+        guard let j = try? await crudo("collection/\(id)") else { return [] }
+        return j["parts"].lista.compactMap { titulo($0, .pelicula) }.filter { $0.poster != nil }.sorted { ($0.anio ?? "9999") < ($1.anio ?? "9999") }
     }
 
     static func temporada(_ id: Int, _ numero: Int) async throws -> [Episodio] {
         let t: TemporadaDTO = try await pedir("tv/\(id)/season/\(numero)")
-        return t.episodes.map {
-            Episodio(temporada: numero, numero: $0.episodeNumber, nombre: $0.name ?? "Episodio \($0.episodeNumber)",
-                     sinopsis: $0.overview, imagen: imagen($0.stillPath, "w300")?.absoluteString)
+        return t.episodes.map { x in
+            Episodio(temporada: numero, numero: x.episodeNumber, nombre: x.name ?? "Episodio \(x.episodeNumber)",
+                     sinopsis: x.overview, imagen: imagen(x.stillPath, "w300")?.absoluteString, fecha: x.airDate.flatMap { Fechas.dia($0) })
         }
+    }
+}
+
+/// Lo que el motor de fuentes necesita saber de TMDB: los títulos, si ha salido en casa y si hay otra igual.
+enum Datos {
+    static func peticion(_ p: Pedido) async -> Peticion {
+        let t = p.titulo, serie = t.tipo == .serie
+        var q = Peticion(es: t.nombre, anio: t.anio.flatMap { Int($0) }, temporada: p.temporada, episodio: p.episodio,
+                         minutos: p.minutos, anime: t.esAnime && !UserDefaults.standard.bool(forKey: "animeCastellano"))
+        q.homonimos = !serie
+        let anexos = serie ? "translations" : "translations,release_dates"
+        guard let j = try? await TMDB.crudo("\(t.tipo.rawValue)/\(t.tmdb)", ["language": "en-US", "append_to_response": anexos]) else { return q }
+        q.en = j["title"].texto ?? j["name"].texto
+        q.original = j["original_title"].texto ?? j["original_name"].texto
+        if q.minutos == nil { q.minutos = j["runtime"].entero }
+        for x in j["translations"]["translations"].lista where x["iso_639_1"].texto == "es" && x["iso_3166_1"].texto == "MX" {
+            q.mx = x["data"]["title"].texto ?? x["data"]["name"].texto
+        }
+        if serie { return q }
+        let hoy = Date()
+        var casa: [Date] = [], cines: [Date] = []
+        for pais in j["release_dates"]["results"].lista {
+            for f in pais["release_dates"].lista {
+                guard let n = f["type"].entero, let d = f["release_date"].texto.flatMap({ Fechas.dia($0) }) else { continue }
+                if n >= 4 { casa.append(d) } else if n >= 2 { cines.append(d) }
+            }
+        }
+        if casa.contains(where: { $0 <= hoy }) {
+            q.enCasa = true
+        } else if let primero = cines.min() {
+            q.enCasa = primero < hoy.addingTimeInterval(-120 * 86400)
+        }
+        if let b = try? await TMDB.crudo("search/movie", ["query": t.nombre]) {
+            let mios = [t.nombre.enPalabras, q.original?.enPalabras ?? ""]
+            q.homonimos = b["results"].lista.contains { x in
+                guard x["id"].entero != t.tmdb, (x["vote_count"].entero ?? 0) >= 50 else { return false }
+                return mios.contains((x["title"].texto ?? "").enPalabras)
+            }
+        }
+        return q
     }
 }
 
@@ -156,6 +209,13 @@ enum Cinemeta {
         let title: String?
         let overview: String?
         let thumbnail: String?
+        let released: String?
+    }
+
+    /// La nota de IMDb.
+    static func nota(_ imdb: String, _ tipo: Tipo) async -> Double? {
+        guard let (j, _) = await Red.json("https://v3-cinemeta.strem.io/meta/\(tipo.stremio)/\(imdb).json") else { return nil }
+        return j["meta"]["imdbRating"].doble
     }
 
     static func episodios(_ imdb: String) async -> [Episodio] {
@@ -166,7 +226,7 @@ enum Cinemeta {
               let r = try? JSONDecoder().decode(Respuesta.self, from: datos) else { return [] }
         let lista: [Episodio] = (r.meta?.videos ?? []).compactMap { v in
             guard let t = v.season, t > 0, let n = v.episode ?? v.number else { return nil }
-            return Episodio(temporada: t, numero: n, nombre: v.name ?? v.title ?? "Episodio \(n)", sinopsis: v.overview, imagen: v.thumbnail)
+            return Episodio(temporada: t, numero: n, nombre: v.name ?? v.title ?? "Episodio \(n)", sinopsis: v.overview, imagen: v.thumbnail, fecha: Fechas.leer(v.released))
         }
         return lista.sorted { ($0.temporada, $0.numero) < ($1.temporada, $1.numero) }
     }
