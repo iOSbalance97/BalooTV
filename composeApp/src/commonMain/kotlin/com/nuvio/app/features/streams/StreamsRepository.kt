@@ -135,7 +135,8 @@ object StreamsRepository {
         )
         val autoPlayMode = playerSettings.streamAutoPlayMode
         val smartSettings = SmartStreamSettingsRepository.state.value
-        val smartAutoPlay = !manualSelection && smartSettings.autoPlay
+        // ViewBox: el modo castellano manda sobre la selección inteligente de Enhanced.
+        val smartAutoPlay = !manualSelection && smartSettings.autoPlay && autoPlayMode != StreamAutoPlayMode.CASTELLANO
         val smartDevice = if (smartAutoPlay) currentSmartDeviceProfile() else null
         val isAutoPlayEnabled = smartAutoPlay || (
             !manualSelection && autoPlayMode != StreamAutoPlayMode.MANUAL &&
@@ -383,6 +384,11 @@ object StreamsRepository {
                         )
                     }
                 }
+                // ViewBox: si hay una versión mejor en castellano que hay que descargar, se prepara mientras tanto.
+                val elegido = evaluation.stream
+                if (elegido != null && autoPlayMode == StreamAutoPlayMode.CASTELLANO) {
+                    Castellano.prepararMejora(elegido)
+                }
             }
 
             fun updateAutoPlayAfterStreamsChanged() {
@@ -445,7 +451,7 @@ object StreamsRepository {
 
                 val earlyEvaluation = when {
                     timeoutElapsed -> evaluateAutoPlay()
-                    persistedBingeGroup != null -> evaluateAutoPlay(bingeGroupOnly = true)
+                    persistedBingeGroup != null && autoPlayMode != StreamAutoPlayMode.CASTELLANO -> evaluateAutoPlay(bingeGroupOnly = true)
                     else -> null
                 }
                 if (earlyEvaluation?.stream != null) {

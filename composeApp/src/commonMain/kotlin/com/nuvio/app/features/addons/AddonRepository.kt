@@ -61,8 +61,15 @@ private const val ADDON_PUSH_DEBOUNCE_MS = 500L
 internal fun shouldPushAddonsToServer(authState: AuthState): Boolean =
     authState is AuthState.Authenticated && !authState.isAnonymous
 
+/**
+ * Las fuentes con las que arranca ViewBox, sin ninguna clave dentro: cada uno pone la suya.
+ * Torrentio usa la cuenta de TorBox o Premiumize de Ajustes → Debrid; PeLis se configura una vez desde su web
+ * (botón «Configurar») y la versión con la clave ocupa el sitio de esta.
+ */
 internal val VIEWBOX_DEFAULT_ADDONS = listOf(
     "https://catalog.nuvio.tv/manifest.json",
+    "https://pelis-addon.com/manifest.json",
+    "https://torrentio.strem.fun/manifest.json",
     "https://opensubtitles-v3.strem.io/manifest.json",
 )
 
@@ -332,13 +339,22 @@ object AddonRepository {
 
     private fun installManifest(manifestUrl: String, manifest: AddonManifest): AddAddonResult {
         _uiState.update { current ->
+            val nuevo = ManagedAddon(
+                manifestUrl = manifestUrl,
+                manifest = manifest,
+                isRefreshing = false,
+                errorMessage = null,
+            )
+            // ViewBox: al configurar una fuente que viene de serie (la misma, con tu clave), ocupa el sitio de la vacía.
+            val sitio = current.addons.indexOfFirst { addon ->
+                addon.manifestUrl in VIEWBOX_DEFAULT_ADDONS && addon.manifest?.id == manifest.id
+            }
             current.copy(
-                addons = current.addons + ManagedAddon(
-                    manifestUrl = manifestUrl,
-                    manifest = manifest,
-                    isRefreshing = false,
-                    errorMessage = null,
-                ),
+                addons = if (sitio >= 0) {
+                    current.addons.toMutableList().also { it[sitio] = nuevo }
+                } else {
+                    current.addons + nuevo
+                },
             )
         }
         persist()

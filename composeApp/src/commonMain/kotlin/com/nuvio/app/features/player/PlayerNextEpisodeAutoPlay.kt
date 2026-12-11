@@ -223,7 +223,7 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
         }
 
         fun trySelectStream(streams: List<StreamItem>): StreamItem? =
-            if (smartSettings.autoPlay) {
+            if (smartSettings.autoPlay && effectiveMode != StreamAutoPlayMode.CASTELLANO) {
                 SmartStreamRanking.rankForAutoPlay(
                     streams = streams,
                     settings = smartSettings,

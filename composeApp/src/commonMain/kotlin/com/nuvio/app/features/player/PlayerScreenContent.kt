@@ -232,11 +232,21 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
             LocalPlayerAvoidDisplayCutout provides playerSettingsUiState.avoidDisplayCutout,
             LocalAppGlass provides null,
         ) {
-            runtime.RenderPlayerRuntimeUi(
-                partyPanelWidth = partyPanelWidth,
-                partyPanelInset = partyPanelInset,
-                dockPartyPanel = dockPartyPanel,
-            )
+            androidx.compose.foundation.layout.Box(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
+                runtime.RenderPlayerRuntimeUi(
+                    partyPanelWidth = partyPanelWidth,
+                    partyPanelInset = partyPanelInset,
+                    dockPartyPanel = dockPartyPanel,
+                )
+                // ViewBox: aviso de la versión mejor en castellano que se prepara en segundo plano.
+                if (!runtime.isMiniPresentation) {
+                    com.nuvio.app.features.castellano.AvisoMejoraCastellano(
+                        videoId = runtime.activeVideoId,
+                        onCambiar = { stream -> runtime.switchToSource(stream) },
+                        modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                    )
+                }
+            }
         }
     }
 }

@@ -9,6 +9,7 @@ import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.DirectDebridPlayableResult
 import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
+import com.nuvio.app.features.streams.StreamAutoPlayMode
 import com.nuvio.app.features.streams.StreamAutoPlaySelector
 import com.nuvio.app.core.ui.NuvioToastController
 import com.nuvio.app.features.streams.StreamItem
@@ -222,7 +223,7 @@ internal fun nextSourceFallbackCandidate(
                 stream.p2pInfoHash.equals(failedInfoHash, ignoreCase = true))
     }
     val smartSettings = SmartStreamSettingsRepository.state.value
-    if (smartSettings.autoPlay) {
+    if (smartSettings.autoPlay && settings.streamAutoPlayMode != StreamAutoPlayMode.CASTELLANO) {
         return SmartStreamRanking.rankForAutoPlay(
             streams = untried,
             settings = smartSettings,

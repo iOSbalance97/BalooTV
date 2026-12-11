@@ -19,6 +19,8 @@ import com.nuvio.app.features.streams.AddonStreamGroup
 import com.nuvio.app.features.streams.StreamAutoPlayMode
 import com.nuvio.app.features.streams.StreamBadge
 import com.nuvio.app.features.streams.StreamItem
+import com.nuvio.app.features.streams.SmartInstant
+import com.nuvio.app.features.streams.SmartStreamQuality
 
 /**
  * La prioridad de ViewBox: castellano de España y, dentro, la máxima calidad. Es el motor de BalooTV
@@ -32,6 +34,10 @@ object Castellano {
     var contexto: Contexto = Contexto()
         private set
 
+    /** El vídeo que se está buscando, para que el aviso de «versión mejor» no salga en otro. */
+    var videoId: String? = null
+        private set
+
     private val ANIO = Regex("""(19|20)\d{2}""")
     private val JAPON = Regex("(?i)japan|japón|japon|\\bjp\\b|\\bja\\b")
     private val ANIMACION = Regex("(?i)anim")
@@ -39,8 +45,9 @@ object Castellano {
     val activo: Boolean
         get() = PlayerSettingsRepository.uiState.value.streamAutoPlayMode == StreamAutoPlayMode.CASTELLANO
 
-    /** El anime va en japonés con subtítulos, salvo que se pida en castellano. */
-    var animeEnCastellano: Boolean = false
+    /**
+     * Anime: primero castellano, como todo lo demás; si no hay castellano que valga, japonés con subtítulos.
+     */
 
     fun preparar(videoId: String, season: Int?, episode: Int?) {
         val meta = MetaDetailsRepository.uiState.value.meta
@@ -48,16 +55,66 @@ object Castellano {
         val anio = if (propio) meta?.releaseInfo?.let { ANIO.find(it)?.value?.toIntOrNull() } else null
         val anime = propio && meta != null && meta.genres.any { ANIMACION.containsMatchIn(it) || it.equals("Anime", true) } &&
             (JAPON.containsMatchIn(meta.country.orEmpty()) || JAPON.containsMatchIn(meta.language.orEmpty()))
-        contexto = Contexto(season, episode, if (season == null) anio else null, anime && !animeEnCastellano)
+        contexto = Contexto(season, episode, if (season == null) anio else null, anime)
+        // Otro vídeo: lo que se preparaba para el anterior ya no sirve (el mismo, al recargar fuentes, sigue).
+        if (videoId != this.videoId) CastellanoMejora.descartar()
+        this.videoId = videoId
+        ultimaMejora = null
     }
 
-    private fun peticion() = Peticion(
+    private fun peticion(anime: Boolean = false) = Peticion(
         titulos = TitulosTmdb(),
         anio = contexto.anio,
         temporada = contexto.temporada,
         episodio = contexto.episodio,
-        anime = contexto.anime,
+        anime = anime,
     )
+
+    private val CASTELLANO = setOf(Idioma.CASTELLANO_SEGURO, Idioma.CASTELLANO_PROBABLE)
+
+    /** Ya listo para ver (⚡) o sin saber; no lo está si hay que descargarlo (⏳). */
+    private fun listo(s: StreamItem): Boolean =
+        runCatching { SmartStreamQuality.cached(s).instant != SmartInstant.NO }.getOrDefault(true)
+
+    /** Castellano primero; en anime, si no hay castellano que valga, la elección en japonés. */
+    private fun elegir(candidatos: List<Candidato>, grupo: String?): Eleccion? {
+        val enCastellano = runCatching { SelectorBalooTV.elegir(candidatos, peticion(anime = false), preferencias, grupo) }.getOrNull()
+        if (!contexto.anime) return enCastellano
+        if (enCastellano is Eleccion.Elegido && enCastellano.mejor.idioma in CASTELLANO) return enCastellano
+        return runCatching { SelectorBalooTV.elegir(candidatos, peticion(anime = true), preferencias, grupo) }.getOrNull()
+            ?.takeIf { it is Eleccion.Elegido }
+            ?: enCastellano
+    }
+
+    /** La elegida y la mejor que hay que descargar, de la última vez que se eligió. */
+    private var ultimaMejora: Pair<StreamItem, StreamItem>? = null
+    private var ultimaEtiqueta: String = ""
+
+    /**
+     * Si lo elegido (listo) es peor que otro enlace del mismo idioma que hay que descargar, manda ese a preparar
+     * en segundo plano. Se llama cuando la reproducción automática ya ha elegido [elegido].
+     */
+    fun prepararMejora(elegido: StreamItem) {
+        val (de, mejor) = ultimaMejora ?: return
+        if (de != elegido) return
+        CastellanoMejora.empezar(videoId, mejor, ultimaEtiqueta)
+    }
+
+    private fun etiqueta(alto: Int?): String = when {
+        alto == null -> "mejor"
+        alto >= 2160 -> "4K"
+        else -> "${alto}p"
+    }
+
+    private fun buscarMejora(e: Eleccion.Elegido, por: Map<Candidato, StreamItem>): Puntuado? {
+        val elegido = e.mejor
+        val alto = elegido.calidad.alto ?: 0
+        val idiomas = if (elegido.idioma in CASTELLANO) CASTELLANO else setOf(elegido.idioma)
+        return e.lista
+            .filter { !it.candidato.enCache && it.idioma in idiomas && por[it.candidato] != null }
+            .filter { x -> (x.calidad.alto ?: 0) > alto || ((x.calidad.alto ?: 0) == alto && x.puntos >= elegido.puntos + 40) }
+            .maxWithOrNull(compareBy<Puntuado>({ it.calidad.alto ?: 0 }, { it.puntos }))
+    }
 
     private val preferencias = Preferencias()
     private val JAPONES_O_DUAL = setOf(AudioAnime.JAPONES, AudioAnime.DUAL)
@@ -89,11 +146,18 @@ object Castellano {
      */
     fun elegibles(streams: List<StreamItem>, grupo: String? = null): List<StreamItem> {
         if (streams.isEmpty()) return emptyList()
-        val porCandidato = streams.associateBy { candidato(it, true) }
-        val eleccion = runCatching { SelectorBalooTV.elegir(porCandidato.keys.toList(), peticion(), preferencias, grupo) }.getOrNull()
-        if (eleccion !is Eleccion.Elegido) return emptyList()
+        val porCandidato = streams.associateBy { candidato(it, listo(it)) }
+        val eleccion = elegir(porCandidato.keys.toList(), grupo)
+        if (eleccion !is Eleccion.Elegido) {
+            ultimaMejora = null
+            return emptyList()
+        }
         val buenos = eleccion.lista.filter { it.idioma != Idioma.DUDOSO && (it.calidad.alto ?: 0) >= (eleccion.mejor.calidad.alto ?: 0).coerceAtMost(preferencias.altoMinimo) }
         val orden = listOf(eleccion.mejor) + buenos.filter { it != eleccion.mejor }
+        val elegido = porCandidato[eleccion.mejor.candidato]
+        val mejora = buscarMejora(eleccion, porCandidato)
+        ultimaMejora = if (elegido != null && mejora != null) elegido to porCandidato.getValue(mejora.candidato) else null
+        ultimaEtiqueta = etiqueta(mejora?.calidad?.alto)
         return orden.mapNotNull { porCandidato[it.candidato] }.distinct()
     }
 
@@ -103,11 +167,11 @@ object Castellano {
             .sortedWith(compareBy<Pair<StreamItem, Puntuado?>> { it.second?.let { p -> rango(p.idioma) } ?: 9 }.thenByDescending { it.second?.puntos ?: 0 })
             .map { it.first }
 
-    private fun puntuado(s: StreamItem): Puntuado = SelectorBalooTV.puntuar(candidato(s, true), peticion(), preferencias)
+    private fun puntuado(s: StreamItem): Puntuado = SelectorBalooTV.puntuar(candidato(s, listo(s)), peticion(), preferencias)
 
     private fun rango(i: Idioma): Int = when (i) {
         Idioma.CASTELLANO_SEGURO, Idioma.CASTELLANO_PROBABLE -> 0
-        Idioma.JAPONES -> if (contexto.anime) 0 else 3
+        Idioma.JAPONES -> if (contexto.anime) 1 else 3
         Idioma.DUDOSO -> 1
         Idioma.SIN_ESPANOL -> 2
         Idioma.LATINO -> 4
@@ -129,7 +193,7 @@ object Castellano {
                 val p = runCatching { puntuado(s) }.getOrNull()
                 val idioma = when {
                     p == null -> Idioma.SIN_ESPANOL
-                    contexto.anime && ClasificadorAnime.audio(p.candidato) in JAPONES_O_DUAL -> Idioma.JAPONES
+                    contexto.anime && p.idioma !in CASTELLANO && ClasificadorAnime.audio(p.candidato) in JAPONES_O_DUAL -> Idioma.JAPONES
                     else -> p.idioma
                 }
                 Triple(s, idioma, p?.puntos ?: 0)
@@ -142,9 +206,13 @@ object Castellano {
         }
     }
 
-    /** La pista de audio que toca: castellano de España (o japonés en anime). [pistas]: (índice, nombre, idioma). */
+    /** La pista de audio que toca: castellano de España (o japonés en anime si no hay castellano). [pistas]: (índice, nombre, idioma). */
     fun indicePistaAudio(pistas: List<Triple<Int, String, String?>>): Int? {
         val lista = pistas.map { (i, nombre, idioma) -> Pista(grupo = 0, indice = i, idioma = idioma, nombre = nombre) }
-        return runCatching { EleccionPistas.alEmpezar(lista, null, contexto.anime).pista?.indice }.getOrNull()
+        // Castellano si lo hay (también en anime); si no, en anime, el japonés.
+        val castellano = runCatching { EleccionPistas.alEmpezar(lista, null, anime = false) }.getOrNull()
+        if (castellano?.castellano == true) return castellano.pista?.indice
+        if (!contexto.anime) return castellano?.pista?.indice
+        return runCatching { EleccionPistas.alEmpezar(lista, null, anime = true).pista?.indice }.getOrNull()
     }
 }

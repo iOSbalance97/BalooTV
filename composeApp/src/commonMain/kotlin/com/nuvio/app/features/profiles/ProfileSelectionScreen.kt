@@ -216,9 +216,10 @@ fun ProfileSelectionScreen(
                 // wordmark and the Supporter badge next to it both stay fully visible through the
                 // tap→center transition, while everything underneath fades away.
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // ViewBox: el logo lleva el cubo y el nombre, así que va más alto que el texto de Nuvio.
                     AppBrandWordmark(
                         modifier = Modifier
-                            .height(if (isTabletLayout) 42.dp else 34.dp)
+                            .height(if (isTabletLayout) 84.dp else 66.dp)
                             .graphicsLayer {
                                 alpha = titleAlpha.value
                                 translationY = titleOffset.value

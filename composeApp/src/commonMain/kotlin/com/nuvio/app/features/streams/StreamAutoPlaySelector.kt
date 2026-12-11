@@ -116,6 +116,9 @@ object StreamAutoPlaySelector {
         val preferredReadyStream = bingeGroupCandidates.firstOrNull { stream ->
             stream.isAutoPlayable(debridEnabled, activeResolverProviderId)
         }
+        // ViewBox: en castellano no se coge el grupo del episodio anterior sin mirar el resto; el motor ya lo
+        // prefiere a igualdad, cuando han respondido todas las fuentes.
+        if (bingeGroupOnly && mode == StreamAutoPlayMode.CASTELLANO) return StreamAutoPlayEvaluation()
         if (bingeGroupOnly) {
             val readyStreams = preferredReadyStream?.let(::listOf).orEmpty()
             return StreamAutoPlayEvaluation(
@@ -130,7 +133,7 @@ object StreamAutoPlaySelector {
         if (mode == StreamAutoPlayMode.MANUAL) {
             return StreamAutoPlayEvaluation()
         }
-        val preferredStream = if (preferBingeGroupInSelection && targetBingeGroup.isNotEmpty()) {
+        val preferredStream = if (mode != StreamAutoPlayMode.CASTELLANO && preferBingeGroupInSelection && targetBingeGroup.isNotEmpty()) {
             candidateStreams.firstOrNull { stream ->
                 stream.behaviorHints.bingeGroup == targetBingeGroup &&
                     stream.isAutoPlayable(debridEnabled, activeResolverProviderId)
