@@ -1,0 +1,6 @@
+#include? "Version.xcconfig"
+
+TEAM_ID=
+
+PRODUCT_NAME=Nuvio
+PRODUCT_BUNDLE_IDENTIFIER=app.viewbox.ios$(TEAM_ID)
