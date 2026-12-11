@@ -37,13 +37,14 @@ jobs:
           { echo '## Errores de Kotlin'; echo '```'; grep -E '^e: ' compilacion.log | sort -u | head -80; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   ipa:
-    runs-on: macos-26
-    timeout-minutes: 150
+    # Mac Intel de GitHub: 14 GB de memoria (el M1 solo tiene 7 y no llega para enlazar Nuvio Enhanced).
+    runs-on: macos-26-intel
+    timeout-minutes: 330
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       IOS_CONFIGURATION: Release
-      NUVIO_GRADLE_JVMARGS: -Xmx1536m -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=512M -XX:+UseSerialGC
-      NUVIO_KOTLIN_NATIVE_JVMARGS: -Xmx5632m -XX:+UseSerialGC
+      NUVIO_GRADLE_JVMARGS: -Xmx2560m -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=512M -XX:+UseSerialGC
+      NUVIO_KOTLIN_NATIVE_JVMARGS: -Xmx10g -XX:+UseSerialGC
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
