@@ -557,6 +557,12 @@
 					"$(inherited)",
 					"-framework",
 					SystemConfiguration,
+					"-framework",
+					Security,
+					"-framework",
+					LocalAuthentication,
+					"-framework",
+					CoreFoundation,
 					"-lresolv",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.viewbox.ios;
@@ -601,6 +607,12 @@
 					"$(inherited)",
 					"-framework",
 					SystemConfiguration,
+					"-framework",
+					Security,
+					"-framework",
+					LocalAuthentication,
+					"-framework",
+					CoreFoundation,
 					"-lresolv",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.viewbox.ios;

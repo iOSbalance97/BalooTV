@@ -71,6 +71,18 @@ jobs:
             echo "TRAKT_CLIENT_ID=${TRAKT_CLIENT_ID}"
             echo "TRAKT_REDIRECT_URI=viewbox://auth/trakt"
           } > local.properties
+      - name: Memoria de Gradle para el runner
+        run: |
+          mkdir -p ~/.gradle
+          {
+            echo "org.gradle.jvmargs=${NUVIO_GRADLE_JVMARGS}"
+            echo "kotlin.native.jvmArgs=${NUVIO_KOTLIN_NATIVE_JVMARGS}"
+            echo "org.gradle.parallel=false"
+            echo "org.gradle.workers.max=1"
+            echo "kotlin.native.disableCompilerDaemon=true"
+            echo "nuvio.ios.releaseDisablePhases=DevirtualizationAnalysis,Devirtualization,RemoveRedundantCallsToStaticInitializersPhase"
+          } >> ~/.gradle/gradle.properties
+          cat ~/.gradle/gradle.properties
       - name: Dependencias de iOS
         run: ./scripts/prepare-ios-dependencies.sh
       - name: Compilar la IPA

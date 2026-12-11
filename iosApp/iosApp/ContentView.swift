@@ -11,6 +11,11 @@ private let nuvioBackgroundColor = UIColor(
     alpha: 1.0
 )
 
+let nuvioPlayerImmersiveSystemUIVisibilityDidChange = Notification.Name(
+    "NuvioPlayerImmersiveSystemUIVisibilityDidChange"
+)
+let nuvioPlayerImmersiveSystemUIVisibleKey = "isVisible"
+
 private enum NuvioComposeHost {
     static let registerPlayerBridge: Void = {
         NuvioPlayerRegistration.register()
@@ -21,6 +26,8 @@ private enum NuvioComposeHost {
         _ contentController: UIViewController,
         backgroundColor: UIColor = nuvioBackgroundColor,
         disablesInteractiveContentPopGesture: Bool = false,
+        passesThroughEmptyNavigationBarAreas: Bool = false,
+        hidesContainingTabBar: Bool = false,
         ignoresSideSafeArea: Bool = false,
         verticalBar: VerticalBar? = nil,
         hinge: Hinge? = nil,
@@ -32,6 +39,8 @@ private enum NuvioComposeHost {
             contentController: contentController,
             backgroundColor: backgroundColor,
             disablesInteractiveContentPopGesture: disablesInteractiveContentPopGesture,
+            passesThroughEmptyNavigationBarAreas: passesThroughEmptyNavigationBarAreas,
+            hidesContainingTabBar: hidesContainingTabBar,
             ignoresSideSafeArea: ignoresSideSafeArea,
             verticalBar: verticalBar,
             hinge: hinge,
@@ -40,17 +49,17 @@ private enum NuvioComposeHost {
     }
 }
 
-/// A navigation-neutral container for Compose. The MPV player is nested below the
-/// Compose controller, so UIKit's immersive-system-UI queries need to be forwarded
-/// to the deepest child that requests them.
 final class RootComposeViewController: UIViewController {
     private let contentController: UIViewController
     private let backgroundColor: UIColor
     private let disablesInteractiveContentPopGesture: Bool
+    private let passesThroughEmptyNavigationBarAreas: Bool
+    private let hidesContainingTabBar: Bool
     private let ignoresSideSafeArea: Bool
-    private let verticalBar: VerticalBar?
     private let hinge: Hinge?
     private let onTabBarControllerAvailable: ((UITabBarController) -> Void)?
+    private var immersiveSystemUIObserver: NSObjectProtocol?
+    private let verticalBar: VerticalBar?
     private var leadingConstraint: NSLayoutConstraint?
     private var trailingConstraint: NSLayoutConstraint?
     private var isHalfOpen = false
@@ -60,6 +69,8 @@ final class RootComposeViewController: UIViewController {
         contentController: UIViewController,
         backgroundColor: UIColor,
         disablesInteractiveContentPopGesture: Bool,
+        passesThroughEmptyNavigationBarAreas: Bool = false,
+        hidesContainingTabBar: Bool,
         ignoresSideSafeArea: Bool,
         verticalBar: VerticalBar?,
         hinge: Hinge?,
@@ -68,6 +79,8 @@ final class RootComposeViewController: UIViewController {
         self.contentController = contentController
         self.backgroundColor = backgroundColor
         self.disablesInteractiveContentPopGesture = disablesInteractiveContentPopGesture
+        self.passesThroughEmptyNavigationBarAreas = passesThroughEmptyNavigationBarAreas
+        self.hidesContainingTabBar = hidesContainingTabBar
         self.ignoresSideSafeArea = ignoresSideSafeArea
         self.verticalBar = verticalBar
         self.hinge = hinge
@@ -101,6 +114,20 @@ final class RootComposeViewController: UIViewController {
         self.leadingConstraint = leadingConstraint
         self.trailingConstraint = trailingConstraint
         contentController.didMove(toParent: self)
+
+        immersiveSystemUIObserver = NotificationCenter.default.addObserver(
+            forName: nuvioPlayerImmersiveSystemUIVisibilityDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.refreshImmersiveSystemUI()
+        }
+    }
+
+    deinit {
+        if let immersiveSystemUIObserver {
+            NotificationCenter.default.removeObserver(immersiveSystemUIObserver)
+        }
     }
 
     override func viewSafeAreaInsetsDidChange() {
@@ -110,6 +137,8 @@ final class RootComposeViewController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        enforceContainingTabBarVisibility()
+        removeBarBlur()
         guard view.bounds.size != foldBoundsSize else { return }
         foldBoundsSize = view.bounds.size
         updateFold()
@@ -182,40 +211,175 @@ final class RootComposeViewController: UIViewController {
             ?? false
     }
 
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        .lightContent
+    }
+
     override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation {
         .fade
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        configureBackGestures(isVisible: true)
+        refreshContainingTabBarVisibility()
+        refreshImmersiveSystemUI()
+        setInteractiveContentPopGestureEnabled(false)
+        setNavigationBarPassthroughEnabled(true)
+        removeBarBlur()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        configureBackGestures(isVisible: true)
+        refreshContainingTabBarVisibility()
+        refreshImmersiveSystemUI()
+        setInteractiveContentPopGestureEnabled(false)
+        removeBarBlur()
         if let tabBarController {
             onTabBarControllerAvailable?(tabBarController)
         }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
-        configureBackGestures(isVisible: false)
+        setNavigationBarPassthroughEnabled(false)
+        setInteractiveContentPopGestureEnabled(true)
         super.viewWillDisappear(animated)
     }
 
-    func refreshImmersiveSystemUI() {
-        setNeedsUpdateOfHomeIndicatorAutoHidden()
-        setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
-        setNeedsStatusBarAppearanceUpdate()
+    func prepareForPictureInPictureParking() {
+        setNavigationBarPassthroughEnabled(false)
+        setInteractiveContentPopGestureEnabled(true)
     }
 
-    private func configureBackGestures(isVisible: Bool) {
-        if #available(iOS 26.0, *) {
-            navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = false
+    func restoreAfterPictureInPictureParking() {
+        refreshContainingTabBarVisibility()
+        refreshImmersiveSystemUI()
+        setInteractiveContentPopGestureEnabled(false)
+        setNavigationBarPassthroughEnabled(true)
+    }
+
+    func refreshContainingTabBarVisibility() {
+        enforceContainingTabBarVisibility()
+        DispatchQueue.main.async { [weak self] in
+            self?.enforceContainingTabBarVisibility()
         }
-        navigationController?.interactivePopGestureRecognizer?.isEnabled =
-            isVisible ? !disablesInteractiveContentPopGesture : true
+    }
+
+    private func enforceContainingTabBarVisibility() {
+        guard hidesContainingTabBar, let tabBar = tabBarController?.tabBar else { return }
+        tabBar.isHidden = true
+        tabBar.alpha = 0
+        tabBar.isUserInteractionEnabled = false
+    }
+
+    func refreshImmersiveSystemUI() {
+        var controller: UIViewController? = self
+        while let current = controller {
+            current.setNeedsUpdateOfHomeIndicatorAutoHidden()
+            current.setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
+            current.setNeedsStatusBarAppearanceUpdate()
+            controller = current.parent
+        }
+        SystemUI.shared.refresh()
+    }
+
+    private func setInteractiveContentPopGestureEnabled(_ enabled: Bool) {
+        guard disablesInteractiveContentPopGesture else { return }
+        if #available(iOS 26.0, *) {
+            navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = enabled
+        }
+    }
+
+    private func setNavigationBarPassthroughEnabled(_ enabled: Bool) {
+        guard passesThroughEmptyNavigationBarAreas else { return }
+        NuvioNavigationBarPassthrough.setEnabled(enabled, on: navigationController)
+    }
+
+    // No frosted strips at the top or bottom of any page. Clears the navigation bar's
+    // background on the bar and on this page's navigation item (SwiftUI's own setting
+    // alone did not reach it), clears the tab bar's background so only the floating tab
+    // pill is left (the "Static" and "Auto-hide" tab bars showed a full-width blurred band
+    // behind the pill), and on iOS 26+ hides the blur iOS draws along the top and bottom
+    // edges of scrolling content. Buttons, titles and the tab pill itself are untouched.
+    private static let transparentBarAppearance: UINavigationBarAppearance = {
+        let appearance = UINavigationBarAppearance()
+        appearance.configureWithTransparentBackground()
+        appearance.backgroundEffect = nil
+        appearance.backgroundColor = .clear
+        appearance.shadowColor = .clear
+        return appearance
+    }()
+
+    private static let transparentTabBarAppearance: UITabBarAppearance = {
+        let appearance = UITabBarAppearance()
+        appearance.configureWithTransparentBackground()
+        appearance.backgroundEffect = nil
+        appearance.backgroundColor = .clear
+        appearance.shadowColor = .clear
+        return appearance
+    }()
+
+    private func removeBarBlur() {
+        var page: UIViewController = self
+
+        if let navigationController {
+            let appearance = Self.transparentBarAppearance
+            let bar = navigationController.navigationBar
+            if bar.standardAppearance !== appearance {
+                bar.standardAppearance = appearance
+                bar.compactAppearance = appearance
+                bar.scrollEdgeAppearance = appearance
+                bar.compactScrollEdgeAppearance = appearance
+            }
+
+            while let parent = page.parent, parent !== navigationController {
+                page = parent
+            }
+            for item in [navigationItem, page.navigationItem] where item.standardAppearance !== appearance {
+                item.standardAppearance = appearance
+                item.compactAppearance = appearance
+                item.scrollEdgeAppearance = appearance
+                item.compactScrollEdgeAppearance = appearance
+            }
+        }
+
+        if let tabBarController {
+            let appearance = Self.transparentTabBarAppearance
+            let tabBar = tabBarController.tabBar
+            if tabBar.standardAppearance !== appearance {
+                tabBar.standardAppearance = appearance
+                tabBar.scrollEdgeAppearance = appearance
+            }
+
+            // The tab's own item overrides the bar, so clear it on the tab's root controller too.
+            var tabPage: UIViewController = self
+            while let parent = tabPage.parent, parent !== tabBarController {
+                tabPage = parent
+            }
+            let item = tabPage.tabBarItem
+            if let item, item.standardAppearance !== appearance {
+                item.standardAppearance = appearance
+                item.scrollEdgeAppearance = appearance
+            }
+        }
+
+        if #available(iOS 26.0, *) {
+            Self.hideEdgeEffects(in: page.view)
+        }
+    }
+
+    @available(iOS 26.0, *)
+    private static func hideEdgeEffects(in view: UIView) {
+        if let scrollView = view as? UIScrollView {
+            if !scrollView.topEdgeEffect.isHidden {
+                scrollView.topEdgeEffect.isHidden = true
+            }
+            if !scrollView.bottomEdgeEffect.isHidden {
+                scrollView.bottomEdgeEffect.isHidden = true
+            }
+        }
+        for subview in view.subviews {
+            hideEdgeEffects(in: subview)
+        }
     }
 
     private func immersiveController(in controller: UIViewController?) -> UIViewController? {
@@ -254,6 +418,14 @@ struct ComposeView: UIViewControllerRepresentable {
 // MARK: - Native iOS navigation
 
 @available(iOS 16.0, *)
+extension AppRoute {
+    var keepsTabBar: Bool { self is SettingsDestinationRoute }
+}
+
+extension Array where Element == RouteWrapper {
+    var keepsTabBar: Bool { allSatisfy { $0.route.keepsTabBar } }
+}
+
 struct RouteWrapper: Hashable, Identifiable {
     let id = UUID()
     let route: AppRoute
@@ -270,7 +442,11 @@ struct RouteWrapper: Hashable, Identifiable {
 @available(iOS 16.0, *)
 @MainActor
 final class TabNavigationCoordinator: ObservableObject {
-    @Published var path: [RouteWrapper] = []
+    @Published var path: [RouteWrapper] = [] {
+        didSet { onPathChanged?(path.isEmpty) }
+    }
+    var onReturnedToRoot: (() -> Void)?
+    var onPathChanged: ((Bool) -> Void)?
 
     func push(_ route: AppRoute, launchSingleTop: Bool) {
         if launchSingleTop,
@@ -302,16 +478,20 @@ final class TabNavigationCoordinator: ObservableObject {
         setPath([])
     }
 
-    /// Used by NavigationStack's path binding so interactive swipe-back and
-    /// programmatic mutations share the same Kotlin route-disposal behavior.
     func setPath(_ newPath: [RouteWrapper]) {
         let retainedIDs = Set(newPath.map(\.id))
         let removedRoutes = path
             .filter { !retainedIDs.contains($0.id) }
             .map(\.route)
 
+        let returnedToRoot = !path.isEmpty && newPath.isEmpty
         path = newPath
-        removedRoutes.forEach { AppKt.disposeRoute(route: $0) }
+        removedRoutes
+            .filter { !PlayerPictureInPictureParking.shared.isParked($0) }
+            .forEach { AppKt.disposeRoute(route: $0) }
+        if returnedToRoot {
+            onReturnedToRoot?()
+        }
     }
 }
 
@@ -320,10 +500,16 @@ enum NuvioAppTab: String, CaseIterable, Hashable {
     case home = "Home"
     case search = "Search"
     case library = "Library"
+    case liveTv = "LiveTv"
     case settings = "Settings"
 
     var fallbackTitle: String {
-        String(localized: String.LocalizationValue(rawValue))
+        switch self {
+        case .liveTv:
+            return "Live TV"
+        default:
+            return String(localized: String.LocalizationValue(rawValue))
+        }
     }
 
     static func from(kotlinName: String?) -> NuvioAppTab? {
@@ -331,6 +517,7 @@ enum NuvioAppTab: String, CaseIterable, Hashable {
         case "home": return .home
         case "search": return .search
         case "library": return .library
+        case "livetv", "live_tv", "live tv": return .liveTv
         case "settings", "profile": return .settings
         default: return nil
         }
@@ -341,6 +528,7 @@ enum NuvioAppTab: String, CaseIterable, Hashable {
         case .home: return "NuvioTabHome"
         case .search: return "NuvioTabSearch"
         case .library: return "NuvioTabLibrary"
+        case .liveTv: return "NuvioTabLiveTv"
         case .settings: return "NuvioTabProfile"
         }
     }
@@ -350,6 +538,7 @@ enum NuvioAppTab: String, CaseIterable, Hashable {
         case .home: return "house.fill"
         case .search: return "magnifyingglass"
         case .library: return "rectangle.stack.fill"
+        case .liveTv: return "tv.fill"
         case .settings: return "person.crop.circle.fill"
         }
     }
@@ -369,6 +558,34 @@ private enum NuvioNativeTabIcon {
 
         return (UIImage(systemName: tab.fallbackSystemImage) ?? UIImage())
             .withRenderingMode(.alwaysTemplate)
+    }
+
+    static func gradientTinted(_ image: UIImage, colors: [UIColor]) -> UIImage {
+        guard colors.count > 1, let mask = image.cgImage else { return image }
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return image }
+        let cgColors = colors.map { $0.cgColor } as CFArray
+        guard let gradient = CGGradient(
+            colorsSpace: CGColorSpaceCreateDeviceRGB(),
+            colors: cgColors,
+            locations: nil
+        ) else {
+            return image
+        }
+
+        return UIGraphicsImageRenderer(size: size).image { context in
+            let cgContext = context.cgContext
+            let rect = CGRect(origin: .zero, size: size)
+            cgContext.translateBy(x: 0, y: size.height)
+            cgContext.scaleBy(x: 1, y: -1)
+            cgContext.clip(to: rect, mask: mask)
+            cgContext.drawLinearGradient(
+                gradient,
+                start: .zero,
+                end: CGPoint(x: size.width, y: size.height),
+                options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+            )
+        }.withRenderingMode(.alwaysOriginal)
     }
 
     static func profileAvatar(
@@ -447,6 +664,7 @@ private enum NuvioNativeTabIcon {
 final class NativeTabIconStore: ObservableObject {
     private static let chromeDidChange = Notification.Name("NuvioNativeTabChromeDidChange")
     private static let accentKey = "NuvioNativeTabAccentColor"
+    private static let accentGradientKey = "NuvioNativeTabAccentGradient"
     private static let profileNameKey = "NuvioNativeProfileName"
     private static let profileColorKey = "NuvioNativeProfileAvatarColor"
     private static let profileURLKey = "NuvioNativeProfileAvatarURL"
@@ -459,6 +677,19 @@ final class NativeTabIconStore: ObservableObject {
         blue: 0.96,
         alpha: 1
     )
+
+    @Published private(set) var accentColors: [UIColor] = []
+
+    func accentStyle(opacity: CGFloat = 1) -> AnyShapeStyle {
+        let colors = accentColors.isEmpty ? [accentColor] : accentColors
+        let faded = colors.map { Color(uiColor: $0).opacity(opacity) }
+        guard faded.count > 1 else {
+            return AnyShapeStyle(faded[0])
+        }
+        return AnyShapeStyle(
+            LinearGradient(colors: faded, startPoint: .topLeading, endPoint: .bottomTrailing)
+        )
+    }
 
     private var observer: NSObjectProtocol?
     private var profileAvatarURL: String?
@@ -491,7 +722,9 @@ final class NativeTabIconStore: ObservableObject {
 
     func image(for tab: NuvioAppTab, selected: Bool) -> UIImage {
         guard tab == .settings else {
-            return NuvioNativeTabIcon.image(for: tab)
+            let icon = NuvioNativeTabIcon.image(for: tab)
+            guard selected, accentColors.count > 1 else { return icon }
+            return NuvioNativeTabIcon.gradientTinted(icon, colors: accentColors)
         }
 
         let defaults = UserDefaults.standard
@@ -509,6 +742,9 @@ final class NativeTabIconStore: ObservableObject {
         let defaults = UserDefaults.standard
         accentColor = UIColor(hexString: defaults.string(forKey: Self.accentKey))
             ?? UIColor(red: 0.96, green: 0.96, blue: 0.96, alpha: 1)
+        accentColors = (defaults.string(forKey: Self.accentGradientKey) ?? "")
+            .split(separator: ",")
+            .compactMap { UIColor(hexString: String($0).trimmingCharacters(in: .whitespaces)) }
 
         let nextURL = defaults.string(forKey: Self.profileURLKey)
         guard nextURL != profileAvatarURL else {
@@ -541,6 +777,10 @@ final class NativeProfileTabInteractionCoordinator: NSObject, UIGestureRecognize
     var onLongPress: (() -> Void)?
     private(set) var isHandlingLongPress = false
     private(set) var suppressesProfileSelection = false
+    func setSuppressesProfileSelection(_ enabled: Bool) {
+        suppressesProfileSelection = enabled
+    }
+
     private weak var tabBarController: UITabBarController?
     private var selectedIndexBeforeLongPress: Int?
     private let competingRecognizers = NSHashTable<UIGestureRecognizer>.weakObjects()
@@ -560,6 +800,140 @@ final class NativeProfileTabInteractionCoordinator: NSObject, UIGestureRecognize
         self.tabBarController?.tabBar.removeGestureRecognizer(recognizer)
         tabBarController.tabBar.addGestureRecognizer(recognizer)
         self.tabBarController = tabBarController
+        publishIconFrame()
+        onAttached?()
+    }
+
+    var onAttached: (() -> Void)?
+
+    func measureNativeTabBarMetrics() -> NuvioTabBarMetrics? {
+        guard let tabBar = tabBarController?.tabBar,
+              let window = tabBar.window,
+              !tabBar.isHidden,
+              tabBar.bounds.width > 0 else { return nil }
+        let platterFrame: CGRect
+        if let platter = Self.findPlatter(in: tabBar) {
+            platterFrame = platter.convert(platter.bounds, to: window)
+        } else if #available(iOS 17.0, *),
+                  let items = tabBar.items, !items.isEmpty {
+            let union = items
+                .compactMap { $0.frame(in: tabBar) }
+                .reduce(CGRect.null) { $0.union($1) }
+            guard !union.isNull else { return nil }
+            platterFrame = tabBar.convert(union.insetBy(dx: -4, dy: -4), to: window)
+        } else {
+            return nil
+        }
+        guard platterFrame.width > 0, platterFrame.height > 0 else { return nil }
+        let (items, selectionFrame, selectionIndex) = Self.measureItems(
+            in: tabBar,
+            window: window,
+            platterFrame: platterFrame
+        )
+        return NuvioTabBarMetrics(
+            windowSize: window.bounds.size,
+            leadingInset: platterFrame.minX,
+            trailingInset: window.bounds.width - platterFrame.maxX,
+            bottomInset: window.bounds.height - platterFrame.maxY,
+            height: platterFrame.height,
+            items: items,
+            selectionFrame: selectionFrame,
+            selectionItemIndex: selectionFrame == nil ? nil : selectionIndex
+        )
+    }
+
+    private static func measureItems(
+        in tabBar: UITabBar,
+        window: UIWindow,
+        platterFrame: CGRect
+    ) -> ([NuvioTabBarItemMetrics], CGRect?, Int?) {
+        func local(_ view: UIView) -> CGRect {
+            view.convert(view.bounds, to: window).offsetBy(dx: -platterFrame.minX, dy: -platterFrame.minY)
+        }
+        func descendants(of view: UIView) -> [UIView] {
+            view.subviews.flatMap { [$0] + descendants(of: $0) }
+        }
+
+        let buttons = descendants(of: tabBar)
+            .filter { view in
+                String(describing: type(of: view)).localizedCaseInsensitiveContains("TabBarButton") &&
+                    !view.isHidden && view.alpha > 0.01 && view.bounds.width > 0
+            }
+            .sorted { local($0).minX < local($1).minX }
+        guard !buttons.isEmpty else { return ([], nil, nil) }
+
+        var items: [NuvioTabBarItemMetrics] = []
+        for button in buttons {
+            let inner = descendants(of: button).filter { !$0.isHidden && $0.alpha > 0.01 }
+            guard let imageView = inner
+                .compactMap({ $0 as? UIImageView })
+                .filter({ $0.image != nil })
+                .max(by: { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height })
+            else { return ([], nil, nil) }
+            let label = inner.compactMap { $0 as? UILabel }.first { !($0.text ?? "").isEmpty }
+            items.append(
+                NuvioTabBarItemMetrics(
+                    buttonFrame: local(button),
+                    iconFrame: local(imageView),
+                    labelFrame: label.map(local),
+                    labelFont: label?.font
+                )
+            )
+        }
+
+        var selectionFrame: CGRect?
+        var selectionIndex: Int?
+        if let selectedItem = tabBar.selectedItem,
+           let selectedIndex = tabBar.items?.firstIndex(of: selectedItem),
+           selectedIndex < buttons.count {
+            selectionIndex = selectedIndex
+            let buttonFrame = local(buttons[selectedIndex])
+            let center = CGPoint(x: buttonFrame.midX, y: buttonFrame.midY)
+            let buttonSet = Set(buttons.flatMap { [ObjectIdentifier($0)] + descendants(of: $0).map(ObjectIdentifier.init) })
+            selectionFrame = descendants(of: tabBar)
+                .filter { view in
+                    guard !buttonSet.contains(ObjectIdentifier(view)),
+                          !view.isHidden, view.alpha > 0.01 else { return false }
+                    let frame = local(view)
+                    return frame.contains(center) &&
+                        frame.width >= buttonFrame.width * 0.8 &&
+                        frame.width <= buttonFrame.width * 1.8 &&
+                        frame.height >= platterFrame.height * 0.6 &&
+                        frame.height < platterFrame.height + 1
+                }
+                .map(local)
+                .min { $0.width * $0.height < $1.width * $1.height }
+        }
+        return (items, selectionFrame, selectionIndex)
+    }
+
+    private static func findPlatter(in view: UIView) -> UIView? {
+        var best: UIView?
+        var stack = view.subviews
+        while let current = stack.popLast() {
+            let name = String(describing: type(of: current))
+            if name.localizedCaseInsensitiveContains("Platter"),
+               !current.isHidden,
+               current.bounds.width > (best?.bounds.width ?? 0) {
+                best = current
+            }
+            stack.append(contentsOf: current.subviews)
+        }
+        return best
+    }
+
+    func publishIconFrame() {
+        guard #available(iOS 17.0, *),
+              let tabBar = tabBarController?.tabBar,
+              let profileItem = tabBar.items?.last,
+              let itemFrame = profileItem.frame(in: tabBar) else { return }
+        let windowFrame = tabBar.convert(itemFrame, to: nil)
+        NativeTabBridgeKt.publishProfileTabIconFrame(
+            xDp: Float(windowFrame.origin.x),
+            yDp: Float(windowFrame.origin.y),
+            widthDp: Float(windowFrame.width),
+            heightDp: Float(windowFrame.height)
+        )
     }
 
     func gestureRecognizer(
@@ -625,24 +999,81 @@ final class NativeProfileTabInteractionCoordinator: NSObject, UIGestureRecognize
 @available(iOS 16.0, *)
 @MainActor
 final class AppNavigationCoordinator: ObservableObject {
-    @Published var selectedTab: NuvioAppTab = .home
+    private static let nativeTabBarVisibleKey = "NuvioNativeTabBarVisible"
+    private static let liveTvTabVisibleKey = "NuvioLiveTvNavigationVisible"
+
+    @Published var selectedTab: NuvioAppTab = .home {
+        didSet {
+            if selectedTab != oldValue {
+                setTabBarVisible(true)
+                refreshSelectedTabDepth()
+                NativeTabBridgeKt.nativeTabVisibilityChanged(tabName: selectedTab.rawValue)
+            }
+        }
+    }
     @Published private(set) var isMainContentMounted = false
     @Published private(set) var isMainContentVisible = false
     @Published private(set) var isAppReady = false
+    @Published private(set) var isTabBarVisible = true
+    @Published private(set) var isNativeTabBarVisible = true
+    @Published private(set) var isCompactPillHidden = true
+    @Published private(set) var nativeTabBarMetricsBySize: [String: NuvioTabBarMetrics] = [:]
+
+    func nativeTabBarMetrics(for size: CGSize) -> NuvioTabBarMetrics? {
+        nativeTabBarMetricsBySize[NuvioTabBarMetrics.key(for: size)]
+    }
+
+    func refreshNativeTabBarMetrics() {
+        guard isNativeTabBarVisible,
+              let metrics = profileTabInteraction.measureNativeTabBarMetrics() else { return }
+        let key = NuvioTabBarMetrics.key(for: metrics.windowSize)
+        guard nativeTabBarMetricsBySize[key] != metrics else { return }
+        nativeTabBarMetricsBySize[key] = metrics
+    }
+    @Published private(set) var tabBarBehavior: NuvioTabBarBehavior = NuvioTabBarBehavior.current()
+    @Published private(set) var isSelectedTabAtRoot = true
+    @Published private(set) var isLiveTvTabVisible = false
     @Published private var localizedTabTitles: [NuvioAppTab: String] = [:]
     @Published private(set) var localizedSwitchProfileTitle = ""
     @Published private(set) var localizedAddProfileTitle = ""
     @Published var isProfileSwitcherPresented = false
 
+    private var tabBarTransitionTask: Task<Void, Never>?
+
     let homeCoordinator = TabNavigationCoordinator()
     let searchCoordinator = TabNavigationCoordinator()
     let libraryCoordinator = TabNavigationCoordinator()
+    let liveTvCoordinator = TabNavigationCoordinator()
     let settingsCoordinator = TabNavigationCoordinator()
     let appGateController = AppGateController()
     let profileSwitcherController = NativeProfileSwitcherController()
     let profileTabInteraction = NativeProfileTabInteractionCoordinator()
 
     init() {
+        PlayerPictureInPictureParking.shared.appCoordinator = self
+        setTabBarVisible(true)
+        reloadTabBarBehavior()
+        reloadLiveTvTabVisibility()
+        NativeTabBridgeKt.observeNativePopToRoot { [weak self] tabName in
+            guard let self, let tab = NuvioAppTab.from(kotlinName: tabName) else { return }
+            self.coordinator(for: tab).popToRoot()
+            self.selectedTab = tab
+        }
+        NativeTabBridgeKt.observeNativeTabBarVisible { [weak self] visible in
+            guard let self else { return }
+            self.setTabBarVisible(visible.boolValue, animated: self.tabBarBehavior == .morphed)
+        }
+        allCoordinators.forEach { coordinator in
+            coordinator.onReturnedToRoot = { [weak self] in
+                self?.setTabBarVisible(true)
+            }
+            coordinator.onPathChanged = { [weak self] _ in
+                self?.refreshSelectedTabDepth()
+            }
+        }
+        profileTabInteraction.onAttached = { [weak self] in
+            DispatchQueue.main.async { self?.refreshNativeTabBarMetrics() }
+        }
         profileTabInteraction.onLongPress = { [weak self] in
             guard let self, self.isAppReady else { return }
             self.isProfileSwitcherPresented = true
@@ -650,7 +1081,80 @@ final class AppNavigationCoordinator: ObservableObject {
     }
 
     private var allCoordinators: [TabNavigationCoordinator] {
-        [homeCoordinator, searchCoordinator, libraryCoordinator, settingsCoordinator]
+        [homeCoordinator, searchCoordinator, libraryCoordinator, liveTvCoordinator, settingsCoordinator]
+    }
+
+    var availableTabs: [NuvioAppTab] {
+        NuvioAppTab.allCases.filter { $0 != .liveTv || isLiveTvTabVisible }
+    }
+
+    var usesGlassTabBarOverlay: Bool {
+        tabBarBehavior.usesCompactPill ||
+            (tabBarBehavior.isEnabled && UIDevice.current.userInterfaceIdiom == .pad)
+    }
+
+    func reloadTabBarBehavior() {
+        let behavior = NuvioTabBarBehavior.current()
+        guard tabBarBehavior != behavior else { return }
+        tabBarBehavior = behavior
+        if !behavior.respondsToScroll {
+            setTabBarVisible(true)
+        }
+    }
+
+    private func refreshSelectedTabDepth() {
+        let atRoot = coordinator(for: selectedTab).path.keepsTabBar
+        if isSelectedTabAtRoot != atRoot {
+            isSelectedTabAtRoot = atRoot
+        }
+    }
+
+    func requestTabBarVisible(_ visible: Bool) {
+        setTabBarVisible(visible, animated: tabBarBehavior == .morphed)
+    }
+
+    func reloadTabBarVisibility() {
+        guard tabBarBehavior.respondsToScroll else {
+            setTabBarVisible(true)
+            return
+        }
+        guard let visible = UserDefaults.standard.object(
+            forKey: Self.nativeTabBarVisibleKey
+        ) as? Bool else {
+            return
+        }
+        setTabBarVisible(visible, animated: tabBarBehavior == .morphed)
+    }
+
+    private func setTabBarVisible(_ visible: Bool, animated: Bool = false) {
+        UserDefaults.standard.set(visible, forKey: Self.nativeTabBarVisibleKey)
+        if visible {
+            profileTabInteraction.publishIconFrame()
+        }
+
+        tabBarTransitionTask?.cancel()
+        tabBarTransitionTask = nil
+
+        guard animated else {
+            isTabBarVisible = visible
+            isNativeTabBarVisible = visible
+            isCompactPillHidden = visible
+            return
+        }
+
+        isNativeTabBarVisible = false
+        isCompactPillHidden = false
+        guard isTabBarVisible != visible else { return }
+        isTabBarVisible = visible
+    }
+
+    func reloadLiveTvTabVisibility() {
+        let visible = UserDefaults.standard.bool(forKey: Self.liveTvTabVisibleKey)
+        guard isLiveTvTabVisible != visible else { return }
+        if !visible && selectedTab == .liveTv {
+            selectedTab = .home
+        }
+        isLiveTvTabVisible = visible
     }
 
     func coordinator(for tab: NuvioAppTab) -> TabNavigationCoordinator {
@@ -658,12 +1162,17 @@ final class AppNavigationCoordinator: ObservableObject {
         case .home: return homeCoordinator
         case .search: return searchCoordinator
         case .library: return libraryCoordinator
+        case .liveTv: return liveTvCoordinator
         case .settings: return settingsCoordinator
         }
     }
 
     func activateTab(named tabName: String) {
         guard let tab = NuvioAppTab.from(kotlinName: tabName) else { return }
+        guard tab != .liveTv || isLiveTvTabVisible else {
+            selectedTab = .home
+            return
+        }
         if tab == .home || isAppReady {
             selectedTab = tab
         }
@@ -685,6 +1194,7 @@ final class AppNavigationCoordinator: ObservableObject {
             .home: home,
             .search: search,
             .library: library,
+            .liveTv: NuvioAppTab.liveTv.fallbackTitle,
             .settings: profile,
         ]
         localizedSwitchProfileTitle = switchProfile
@@ -695,6 +1205,8 @@ final class AppNavigationCoordinator: ObservableObject {
         isAppReady = ready
         if !ready {
             isProfileSwitcherPresented = false
+            setTabBarVisible(true)
+            selectedTab = .home
             allCoordinators.forEach { $0.popToRoot() }
         }
     }
@@ -729,12 +1241,23 @@ final class AppNavigationCoordinator: ObservableObject {
             AppKt.disposeRoute(route: route)
             return
         }
-        let targetTab = NuvioAppTab.from(kotlinName: route.preferredTabName)
+        if route is PlayerRoute, !PlayerPictureInPictureParking.shared.isParked(route) {
+            PlayerPictureInPictureParking.shared.closeParked()
+        }
+        let requestedTab = NuvioAppTab.from(kotlinName: route.preferredTabName)
             ?? tab(for: origin)
             ?? selectedTab
+        let targetTab = requestedTab == .liveTv && !isLiveTvTabVisible ? .home : requestedTab
         let target = coordinator(for: targetTab)
         selectedTab = targetTab
         target.push(route, launchSingleTop: launchSingleTop)
+    }
+
+    func showParkedPlayerRoute(_ route: AppRoute, in target: TabNavigationCoordinator) {
+        if let targetTab = tab(for: target) {
+            selectedTab = targetTab
+        }
+        target.path.append(RouteWrapper(route: route))
     }
 
     func replace(_ route: AppRoute, in target: TabNavigationCoordinator) {
@@ -794,14 +1317,19 @@ struct NativeNavComposeView: UIViewControllerRepresentable {
         )
         return NuvioComposeHost.wrap(
             controller,
+            hidesContainingTabBar: !usesNativeTabBar,
             verticalBar: verticalBar,
             onTabBarControllerAvailable: { tabBarController in
-                appCoordinator.profileTabInteraction.attach(to: tabBarController)
+                if usesNativeTabBar {
+                    appCoordinator.profileTabInteraction.attach(to: tabBarController)
+                }
             }
         )
     }
 
-    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
+        (uiViewController as? RootComposeViewController)?.refreshContainingTabBarVisibility()
+    }
 }
 
 @available(iOS 16.0, *)
@@ -837,11 +1365,28 @@ struct AppGateComposeView: UIViewControllerRepresentable {
 @available(iOS 16.0, *)
 struct DetailComposeView: UIViewControllerRepresentable {
     let route: AppRoute
+    let usesNativeTabBar: Bool
+    let usesTabletFloatingTabBar: Bool
     let coordinator: TabNavigationCoordinator
     let appCoordinator: AppNavigationCoordinator
     let libraryToolbarItem: LibraryToolbarItem
 
     func makeUIViewController(context: Context) -> UIViewController {
+        if route is PlayerRoute {
+            return PlayerRouteContainerViewController(
+                route: route,
+                coordinator: coordinator,
+                makeContent: { makeScreenController() }
+            )
+        }
+        return makeScreenController()
+    }
+
+    private func makeScreenController() -> UIViewController {
+        let route = route
+        let coordinator = coordinator
+        let appCoordinator = appCoordinator
+        let parking = PlayerPictureInPictureParking.shared
         let verticalBar = VerticalBar()
         let hinge = Hinge()
         let controller = MainViewControllerKt.ScreenViewController(
@@ -854,22 +1399,33 @@ struct DetailComposeView: UIViewControllerRepresentable {
                 )
             },
             onGoBack: {
-                coordinator.pop()
+                if parking.isParked(route) {
+                    parking.closeParked()
+                } else {
+                    coordinator.pop()
+                }
             },
             onReplace: { newRoute in
+                if parking.isParked(route) {
+                    AppKt.disposeRoute(route: newRoute)
+                    return
+                }
                 appCoordinator.replace(newRoute, in: coordinator)
             },
             onActivate: { tabName in
                 appCoordinator.activateTab(named: tabName)
             },
             appGateController: appCoordinator.appGateController,
+            useNativeTabBar: usesNativeTabBar,
+            useTabletFloatingTabBar: usesTabletFloatingTabBar,
             verticalBar: verticalBar,
             hinge: hinge,
             libraryToolbarItem: libraryToolbarItem
         )
         return NuvioComposeHost.wrap(
             controller,
-            disablesInteractiveContentPopGesture: route is PlayerRoute,
+            disablesInteractiveContentPopGesture: true,
+            passesThroughEmptyNavigationBarAreas: true,
             ignoresSideSafeArea: route is PlayerRoute,
             verticalBar: verticalBar,
             hinge: route is PlayerRoute ? hinge : nil
@@ -908,27 +1464,32 @@ struct TabContentView: View {
                 if appCoordinator.selectedTab == tab {
                     DetailDestinationView(
                         wrapper: wrapper,
+                        usesNativeTabBar: usesNativeTabBar,
+                        usesTabletFloatingTabBar: usesTabletFloatingTabBar,
                         coordinator: coordinator,
                         appCoordinator: appCoordinator
                     )
-                    // A native replace keeps the same NavigationStack depth.
-                    // Keying by the wrapper forces SwiftUI to replace the
-                    // embedded Compose controller instead of reusing the old
-                    // screen with the new route's toolbar preferences.
                     .id(wrapper.id)
                 } else {
                     Color.clear
                 }
             }
         }
-        // Tab-bar visibility is a preference emitted by the active navigation
-        // stack. Applying it here keeps the authentication/profile gate truly
-        // full-screen on iOS 26, where a modifier on TabView itself is ignored.
         .toolbar(
-            usesNativeTabBar && appCoordinator.isMainContentVisible && coordinator.path.isEmpty
+            usesNativeTabBar &&
+                appCoordinator.isMainContentVisible &&
+                coordinator.path.keepsTabBar &&
+                !appCoordinator.usesGlassTabBarOverlay &&
+                appCoordinator.isNativeTabBarVisible
                 ? Visibility.visible
                 : Visibility.hidden,
             for: .tabBar
+        )
+        .animation(
+            appCoordinator.tabBarBehavior == .autoHide
+                ? .easeInOut(duration: 0.18)
+                : nil,
+            value: appCoordinator.isNativeTabBarVisible
         )
     }
 }
@@ -949,54 +1510,110 @@ private struct NativeToolbarReadabilityFade: View {
                 )
             )
             .frame(height: 120)
-            .ignoresSafeArea(edges: .top)
+            .ignoresSafeArea(edges: [.top, .leading, .trailing])
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 }
 
 @available(iOS 16.0, *)
+final class NativeToolbarStore: ObservableObject {
+    static let shared = NativeToolbarStore()
+    @Published private(set) var version = 0
+
+    private init() {
+        NativeToolbarActions.shared.addListener { [weak self] in
+            DispatchQueue.main.async { self?.version += 1 }
+        }
+    }
+}
+
+private struct NativeToolbarUIKitButton: UIViewRepresentable {
+    let systemImage: String
+    let label: String
+    let onTap: () -> Void
+
+    final class Coordinator: NSObject {
+        var onTap: () -> Void
+
+        init(onTap: @escaping () -> Void) {
+            self.onTap = onTap
+        }
+
+        @objc func handleTap() {
+            onTap()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onTap: onTap)
+    }
+
+    func makeUIView(context: Context) -> UIButton {
+        let button = UIButton(type: .system)
+        button.addTarget(context.coordinator, action: #selector(Coordinator.handleTap), for: .touchUpInside)
+        button.tintColor = .label
+        configure(button)
+        return button
+    }
+
+    func updateUIView(_ button: UIButton, context: Context) {
+        context.coordinator.onTap = onTap
+        configure(button)
+    }
+
+    private func configure(_ button: UIButton) {
+        let symbol = UIImage.SymbolConfiguration(pointSize: 17, weight: .regular, scale: .large)
+        button.setImage(UIImage(systemName: systemImage, withConfiguration: symbol), for: .normal)
+        button.accessibilityLabel = label
+    }
+
+    @available(iOS 16.0, *)
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIButton, context: Context) -> CGSize? {
+        CGSize(width: 36, height: 36)
+    }
+}
+
 private struct DetailDestinationView: View {
     let wrapper: RouteWrapper
+    @ObservedObject private var toolbarStore = NativeToolbarStore.shared
+    let usesNativeTabBar: Bool
+    let usesTabletFloatingTabBar: Bool
     @ObservedObject var coordinator: TabNavigationCoordinator
     @ObservedObject var appCoordinator: AppNavigationCoordinator
     @StateObject private var libraryToolbar = LibraryToolbarModel()
+
+    private var toolbarActions: [NativeToolbarAction] {
+        _ = toolbarStore.version
+        return NativeToolbarActions.shared.actionsFor(owner: wrapper.route)
+    }
 
     private var usesComposeNavigationHeader: Bool {
         wrapper.route is DetailRoute || wrapper.route is StreamRoute
     }
 
     private var respectsNativeNavigationSafeArea: Bool {
-        wrapper.route is FolderDetailRoute
-    }
-
-    private var hidesNativeNavigationBar: Bool {
-        wrapper.route.hidesNavigationBar
+        false
     }
 
     private var showsReadabilityFade: Bool {
-        !hidesNativeNavigationBar && !usesComposeNavigationHeader && !(wrapper.route is CalendarRoute)
+        !wrapper.route.hidesNavigationBar && !usesComposeNavigationHeader
     }
 
     private var content: some View {
         ZStack(alignment: .top) {
-            if respectsNativeNavigationSafeArea {
-                DetailComposeView(
-                    route: wrapper.route,
-                    coordinator: coordinator,
-                    appCoordinator: appCoordinator,
-                    libraryToolbarItem: libraryToolbar.item
-                )
-                .ignoresSafeArea(.all, edges: [.horizontal, .bottom])
-            } else {
-                DetailComposeView(
-                    route: wrapper.route,
-                    coordinator: coordinator,
-                    appCoordinator: appCoordinator,
-                    libraryToolbarItem: libraryToolbar.item
-                )
-                .ignoresSafeArea(.all)
-            }
+            DetailComposeView(
+                route: wrapper.route,
+                usesNativeTabBar: usesNativeTabBar,
+                usesTabletFloatingTabBar: usesTabletFloatingTabBar,
+                coordinator: coordinator,
+                appCoordinator: appCoordinator,
+                libraryToolbarItem: libraryToolbar.item
+            )
+            .ignoresSafeArea(
+                .all,
+                edges: respectsNativeNavigationSafeArea ? [.horizontal, .bottom] : .all
+            )
 
             if showsReadabilityFade {
                 NativeToolbarReadabilityFade()
@@ -1011,6 +1628,18 @@ private struct DetailDestinationView: View {
                     Color.clear.frame(width: 1, height: 1)
                 }
             }
+            if !toolbarActions.isEmpty {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    ForEach(toolbarActions, id: \.id) { action in
+                        NativeToolbarUIKitButton(
+                            systemImage: action.systemImage,
+                            label: action.label
+                        ) {
+                            NativeToolbarActions.shared.perform(owner: wrapper.route, actionId: action.id)
+                        }
+                    }
+                }
+            }
             if libraryToolbar.isVisible {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
@@ -1023,17 +1652,25 @@ private struct DetailDestinationView: View {
                     }
                 }
             }
-            if wrapper.route is CalendarRoute {
-                ToolbarItem(placement: .primaryAction) {
-                    CalendarViewModeButton()
-                }
-            }
         }
-        .toolbar(.hidden, for: .tabBar)
         .toolbar(
-            hidesNativeNavigationBar ? Visibility.hidden : Visibility.visible,
+            usesNativeTabBar &&
+                wrapper.route.keepsTabBar &&
+                !appCoordinator.usesGlassTabBarOverlay &&
+                appCoordinator.isNativeTabBarVisible
+                ? Visibility.visible
+                : Visibility.hidden,
+            for: .tabBar
+        )
+        .toolbar(
+            wrapper.route.hidesNavigationBar ? Visibility.hidden : Visibility.visible,
             for: .navigationBar
         )
+        // No frosted strip across the top of any page. The bar keeps its buttons
+        // (back, title) but loses its blurred background and the blur iOS adds along the
+        // top edge, so the page shows right up to the top of the screen.
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .hidesTopEdgeBlur()
         .verticalBarDisabled(wrapper.route is PlayerRoute)
     }
 
@@ -1064,20 +1701,27 @@ private final class LibraryToolbarModel: ObservableObject {
     }
 }
 
-@available(iOS 16.0, *)
-private struct CalendarViewModeButton: View {
-    @State private var showsAgenda = CalendarRepository.shared.viewMode() == CalendarViewMode.agenda
-
-    var body: some View {
-        Button {
-            showsAgenda = CalendarRepository.shared.toggleViewMode() == CalendarViewMode.agenda
-        } label: {
-            Image(showsAgenda ? "CalendarMonth" : "ViewAgenda")
+private extension View {
+    // Only the floating tab pill: no full-width blurred band behind it.
+    @ViewBuilder
+    func hidesTabBarBackground() -> some View {
+        if #available(iOS 26.0, *) {
+            toolbarBackground(.hidden, for: .tabBar)
+                .scrollEdgeEffectHidden(true, for: .bottom)
+        } else {
+            toolbarBackground(.hidden, for: .tabBar)
         }
     }
-}
 
-private extension View {
+    @ViewBuilder
+    func hidesTopEdgeBlur() -> some View {
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            self
+        }
+    }
+
     @ViewBuilder
     func verticalBarDisabled(_ disabled: Bool) -> some View {
         self
@@ -1360,11 +2004,12 @@ struct NativeNavContentView: View {
     @StateObject private var iconStore = NativeTabIconStore()
 
     private var usesNativeTabBar: Bool {
-        guard UIDevice.current.userInterfaceIdiom == .phone else {
+        let idiom = UIDevice.current.userInterfaceIdiom
+        guard idiom == .phone || idiom == .pad else {
             return false
         }
         if #available(iOS 26.0, *) {
-            return true
+            return appCoordinator.tabBarBehavior.isEnabled
         }
         return false
     }
@@ -1392,42 +2037,38 @@ struct NativeNavContentView: View {
         )
     }
 
+    @State private var mountedLegacyTabs: Set<NuvioAppTab> = []
+
     private var legacyTabs: some View {
-        TabView(selection: tabSelection) {
-            ForEach(NuvioAppTab.allCases, id: \.self) { tab in
-                TabContentView(
-                    tab: tab,
-                    usesNativeTabBar: usesNativeTabBar,
-                    usesTabletFloatingTabBar: usesTabletFloatingTabBar,
-                    coordinator: appCoordinator.coordinator(for: tab),
-                    appCoordinator: appCoordinator
-                )
-                .tabItem {
-                    Label {
-                        Text(appCoordinator.title(for: tab))
-                    } icon: {
-                        Image(
-                            uiImage: iconStore.image(
-                                for: tab,
-                                selected: appCoordinator.selectedTab == tab
-                            )
-                        )
-                        .id(
-                            "\(tab.rawValue)-\(iconStore.revision)-" +
-                                "\(appCoordinator.selectedTab == tab)"
-                        )
-                    }
+        ZStack {
+            ForEach(appCoordinator.availableTabs, id: \.self) { tab in
+                if mountedLegacyTabs.contains(tab) {
+                    TabContentView(
+                        tab: tab,
+                        usesNativeTabBar: usesNativeTabBar,
+                        usesTabletFloatingTabBar: usesTabletFloatingTabBar,
+                        coordinator: appCoordinator.coordinator(for: tab),
+                        appCoordinator: appCoordinator
+                    )
+                    .opacity(appCoordinator.selectedTab == tab ? 1 : 0)
+                    .allowsHitTesting(appCoordinator.selectedTab == tab)
+                    .accessibilityHidden(appCoordinator.selectedTab != tab)
+                    .zIndex(appCoordinator.selectedTab == tab ? 1 : 0)
                 }
-                .tag(tab)
             }
         }
-        .tint(Color(uiColor: iconStore.accentColor))
+        .onAppear {
+            mountedLegacyTabs.insert(appCoordinator.selectedTab)
+        }
+        .onChange(of: appCoordinator.selectedTab) { newTab in
+            mountedLegacyTabs.insert(newTab)
+        }
     }
 
     @available(iOS 26.0, *)
     private var nativeTabs: some View {
         TabView(selection: tabSelection) {
-            ForEach(NuvioAppTab.allCases, id: \.self) { tab in
+            ForEach(appCoordinator.availableTabs, id: \.self) { tab in
                 if tab == .settings {
                     Tab(value: tab) {
                         TabContentView(
@@ -1437,6 +2078,7 @@ struct NativeNavContentView: View {
                             coordinator: appCoordinator.coordinator(for: tab),
                             appCoordinator: appCoordinator
                         )
+                        .hidesTabBarBackground()
                     } label: {
                         Label {
                             Text(appCoordinator.title(for: tab))
@@ -1474,6 +2116,7 @@ struct NativeNavContentView: View {
                             coordinator: appCoordinator.coordinator(for: tab),
                             appCoordinator: appCoordinator
                         )
+                        .hidesTabBarBackground()
                     } label: {
                         Label {
                             Text(appCoordinator.title(for: tab))
@@ -1493,8 +2136,27 @@ struct NativeNavContentView: View {
                 }
             }
         }
+        .id(appCoordinator.isLiveTvTabVisible)
         .tint(Color(uiColor: iconStore.accentColor))
-        .tabBarMinimizeBehavior(.automatic)
+        .tabBarMinimizeBehavior(
+            appCoordinator.tabBarBehavior == .autoHide ? .onScrollDown : .never
+        )
+        .overlay(alignment: .bottom) {
+            if appCoordinator.usesGlassTabBarOverlay &&
+                appCoordinator.isAppReady &&
+                appCoordinator.isSelectedTabAtRoot {
+                GeometryReader { proxy in
+                    NuvioGlassTabBar(
+                        appCoordinator: appCoordinator,
+                        iconStore: iconStore
+                    )
+                    .frame(width: proxy.size.width)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                }
+                .ignoresSafeArea(.all)
+            }
+        }
+        .ignoresSafeArea(.container, edges: .bottom)
     }
 
     @ViewBuilder
@@ -1519,6 +2181,21 @@ struct NativeNavContentView: View {
                 .allowsHitTesting(!appCoordinator.isAppReady)
                 .accessibilityHidden(appCoordinator.isAppReady)
                 .zIndex(1)
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: Notification.Name("NuvioNativeTabChromeDidChange")
+            )
+        ) { _ in
+            appCoordinator.reloadTabBarBehavior()
+            appCoordinator.reloadTabBarVisibility()
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: Notification.Name("NuvioLiveTvNavigationVisibilityDidChange")
+            )
+        ) { _ in
+            appCoordinator.reloadLiveTvTabVisibility()
         }
     }
 }

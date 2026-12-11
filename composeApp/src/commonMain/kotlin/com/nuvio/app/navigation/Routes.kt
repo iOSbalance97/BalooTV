@@ -26,7 +26,7 @@ sealed interface AppRoute : NavKey {
 
 @Serializable
 sealed interface SettingsDestinationRoute : AppRoute {
-    override val preferredTabName: String
+    override val preferredTabName: String?
         get() = "Settings"
 }
 
@@ -38,6 +38,8 @@ data class DetailRoute(
     val type: String,
     val id: String,
     override val title: String? = null,
+    val initialSeasonNumber: Int? = null,
+    val initialEpisodeNumber: Int? = null,
 ) : AppRoute
 
 @Serializable
@@ -92,9 +94,9 @@ data class DownloadsRoute(override val title: String = "") : AppRoute {
 }
 
 @Serializable
-data class CalendarRoute(override val title: String = "") : AppRoute {
-    override val preferredTabName: String
-        get() = "Library"
+data class DownloadsSettingsRoute(override val title: String = "") : SettingsDestinationRoute {
+    override val preferredTabName: String?
+        get() = null
 }
 
 @Serializable
@@ -110,6 +112,12 @@ data class AddonsSettingsRoute(override val title: String = "") : SettingsDestin
 data class PluginsSettingsRoute(override val title: String = "") : SettingsDestinationRoute
 
 @Serializable
+data class PluginProviderTestRoute(
+    override val title: String = "",
+    val scraperId: String? = null,
+) : SettingsDestinationRoute
+
+@Serializable
 data class AccountSettingsRoute(override val title: String = "") : SettingsDestinationRoute
 
 @Serializable
@@ -117,6 +125,12 @@ data class SupportersContributorsSettingsRoute(override val title: String = "") 
 
 @Serializable
 data class LicensesAttributionsSettingsRoute(override val title: String = "") : SettingsDestinationRoute
+
+@Serializable
+data class WhatsNewSettingsRoute(override val title: String = "") : SettingsDestinationRoute
+
+@Serializable
+data class ProfileEditRoute(override val title: String = "") : SettingsDestinationRoute
 
 @Serializable
 data class CollectionsRoute(override val title: String = "") : SettingsDestinationRoute
