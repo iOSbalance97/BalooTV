@@ -27,7 +27,7 @@ jobs:
           ORG_GRADLE_PROJECT_kotlin.daemon.jvmargs: -Xmx5g
         run: |
           set -o pipefail
-          ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=full --stacktrace 2>&1 | tee compilacion.log
+          ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace 2>&1 | tee compilacion.log
       - name: Errores
         if: failure()
         run: |

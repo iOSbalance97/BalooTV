@@ -85,6 +85,6 @@ object ClasificadorCalidad {
         val m = TAMANO.findAll(t).lastOrNull() ?: return null
         val n = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
         val factor = when (m.groupValues[2]) { "tb" -> 1e12; "gb" -> 1e9; else -> 1e6 }
-        return Math.round(n * factor)
+        return kotlin.math.round(n * factor).toLong()
     }
 }

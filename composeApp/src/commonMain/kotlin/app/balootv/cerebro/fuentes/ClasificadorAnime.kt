@@ -68,11 +68,21 @@ object ClasificadorAnime {
             (HAN.containsMatchIn(c.texto) && !KANA.containsMatchIn(c.texto))
 
     /** Las banderas (pares de letras de indicador regional, U+1F1E6–U+1F1FF) de un texto. */
-    private fun banderas(texto: String): List<String> = texto.codePoints().toArray()
-        .filter { it in 0x1F1E6..0x1F1FF }
-        .chunked(2)
-        .filter { it.size == 2 }
-        .map { par -> String(par.toIntArray(), 0, 2) }
+    private fun banderas(texto: String): List<String> {
+        val letras = mutableListOf<String>()
+        var i = 0
+        while (i < texto.length) {
+            val c = texto[i]
+            if (c.isHighSurrogate() && i + 1 < texto.length && texto[i + 1].isLowSurrogate()) {
+                val punto = ((c.code - 0xD800) shl 10) + (texto[i + 1].code - 0xDC00) + 0x10000
+                if (punto in 0x1F1E6..0x1F1FF) letras += texto.substring(i, i + 2)
+                i += 2
+            } else {
+                i++
+            }
+        }
+        return letras.chunked(2).filter { it.size == 2 }.map { it[0] + it[1] }
+    }
 
     /** ¿Trae subtítulos en español (de España) dentro? Para preferirla a igual calidad. */
     fun subtitulosEspanol(c: Candidato): Boolean {
