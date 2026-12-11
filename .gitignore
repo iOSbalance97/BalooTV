@@ -1,5 +1,2 @@
-build/
-Payload/
-*.ipa
-*.xcodeproj
-.DS_Store
+
+local.properties
