@@ -29,7 +29,7 @@ jobs:
           ORG_GRADLE_PROJECT_kotlin.daemon.jvmargs: -Xmx5g
         run: |
           set -o pipefail
-          ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace 2>&1 | tee compilacion.log
+          ./gradlew :composeApp:compileAndroidMain -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace 2>&1 | tee compilacion.log
       - name: Errores
         if: failure()
         run: |
@@ -42,8 +42,8 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       IOS_CONFIGURATION: Release
-      NUVIO_GRADLE_JVMARGS: -Xmx3g -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=768M
-      NUVIO_KOTLIN_NATIVE_JVMARGS: -Xmx4g
+      NUVIO_GRADLE_JVMARGS: -Xmx1536m -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=512M -XX:+UseSerialGC
+      NUVIO_KOTLIN_NATIVE_JVMARGS: -Xmx5632m -XX:+UseSerialGC
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
