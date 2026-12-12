@@ -65,6 +65,31 @@ internal object CastellanoTitulos {
         }
     }
 
+    /**
+     * Lo que dura un episodio concreto según TMDB, o null si TMDB no lo sabe (o numera las temporadas de otra forma).
+     * Más fiable que la media de la serie: hay series con episodios de duraciones muy distintas.
+     */
+    suspend fun duracionEpisodio(videoId: String, temporada: Int, episodio: Int): Int? {
+        val base = if (videoId.startsWith("tt")) videoId.substringBefore(':') else videoId.split(':').take(2).joinToString(":")
+        val clave = "ep|$base|$temporada|$episodio"
+        duraciones[clave]?.let { return it.takeIf { m -> m > 0 } }
+        return try {
+            val id = TmdbService.ensureTmdbId(videoId, "tv") ?: return null
+            val apiKey = TmdbSettingsRepository.effectiveApiKey().takeIf { it.isNotBlank() } ?: return null
+            val url = buildTmdbUrl(endpoint = "tv/$id/season/$temporada/episode/$episodio", apiKey = apiKey)
+            val minutos = json.decodeFromString<Episodio>(httpGetText(url)).runtime?.takeIf { it > 0 }
+            if (duraciones.size > 500) duraciones.clear()
+            duraciones[clave] = minutos ?: 0
+            minutos
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private val duraciones = HashMap<String, Int>()
+
     @Serializable
     private data class Respuesta(
         val title: String? = null,

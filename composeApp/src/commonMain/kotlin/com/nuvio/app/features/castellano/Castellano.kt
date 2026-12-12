@@ -1,5 +1,6 @@
 package com.nuvio.app.features.castellano
 
+import com.nuvio.app.features.player.playerSourceIdentityKey
 import app.balootv.cerebro.addons.Enlace
 import app.balootv.cerebro.fuentes.Candidato
 import app.balootv.cerebro.fuentes.ClasificadorCalidad
@@ -55,6 +56,36 @@ object Castellano {
     /** Lo que debería durar lo que se reproduce (TMDB), o null si no se sabe. */
     fun duracionEsperadaMin(): Int? = contexto.duracionMin
 
+    /** Lo que debería durar [videoId] (TMDB), o null si no se sabe o el motor está preparando otro vídeo. */
+    fun duracionEsperadaMin(videoId: String?): Int? = contexto.duracionMin.takeIf { videoId != null && videoId == this.videoId }
+
+    /**
+     * Enlaces que, al reproducirse, duraban lo que no era (otra serie u otra cosa con el mismo nombre), por vídeo: no se
+     * vuelven a elegir y salen al final de la lista con «Otra serie». Solo mientras la app está abierta.
+     */
+    private val descartados = HashMap<String, MutableSet<String>>()
+
+    private fun huellas(s: StreamItem): List<String> = buildList {
+        s.playerSourceIdentityKey()?.let { add(it) }
+        s.url?.takeIf { it.isNotBlank() }?.let { add("url:$it") }
+        s.playableDirectUrl?.takeIf { it.isNotBlank() }?.let { add("url:$it") }
+        if (!s.title.isNullOrBlank() || !s.description.isNullOrBlank()) {
+            add("texto:" + listOf(s.addonName, s.name, s.title, s.description).joinToString("|"))
+        }
+    }
+
+    /** Apunta que [stream] (reproducido en [url]) no es lo que se pidió en [videoId]. */
+    fun descartar(videoId: String, stream: StreamItem?, url: String) {
+        val apuntados = descartados.getOrPut(videoId) { mutableSetOf() }
+        stream?.let { apuntados += huellas(it) }
+        if (url.isNotBlank()) apuntados += "url:$url"
+    }
+
+    private fun descartado(s: StreamItem): Boolean {
+        val apuntados = descartados[videoId ?: return false] ?: return false
+        return huellas(s).any { it in apuntados }
+    }
+
     var contexto: Contexto = Contexto()
         private set
 
@@ -96,6 +127,12 @@ object Castellano {
                 anioSerie = if (serie) (datos.anio ?: contexto.anioSerie) else null,
                 duracionMin = datos.duracionMin,
             )
+            // La duración de este episodio en concreto, mejor que la media de la serie.
+            if (season != null && episode != null) {
+                val delEpisodio = CastellanoTitulos.duracionEpisodio(videoId, season, episode) ?: return@launch
+                if (this@Castellano.videoId != videoId) return@launch
+                contexto = contexto.copy(duracionMin = delEpisodio)
+            }
         }
     }
 
@@ -172,7 +209,7 @@ object Castellano {
      * delante del episodio que no es el de la serie (con un año de margen).
      */
     private fun deOtraSerie(s: StreamItem): Boolean {
-        if (archivoDeOtroTitulo(s) || tamanoNoCuadra(s)) return true
+        if (descartado(s) || archivoDeOtroTitulo(s) || tamanoNoCuadra(s)) return true
         val anio = contexto.anioSerie ?: return false
         return ANIO_ANTES_DEL_EPISODIO.findAll(texto(s)).any { m ->
             val otro = m.groupValues[1].toIntOrNull() ?: return@any false
