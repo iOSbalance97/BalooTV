@@ -2,6 +2,8 @@ package com.nuvio.app.features.castellano
 
 import app.balootv.cerebro.addons.Enlace
 import app.balootv.cerebro.fuentes.Candidato
+import app.balootv.cerebro.fuentes.ClasificadorCalidad
+import app.balootv.cerebro.fuentes.Tipo
 import app.balootv.cerebro.fuentes.Confirmacion
 import app.balootv.cerebro.fuentes.ValidadorTitulo
 import app.balootv.cerebro.fuentes.AudioAnime
@@ -44,9 +46,14 @@ object Castellano {
         val anioSerie: Int? = null,
         /** Títulos de TMDB (España, México, original, inglés): para descartar otras entregas y homónimos. */
         val titulos: TitulosTmdb = TitulosTmdb(),
+        /** Lo que dura la película o un episodio (TMDB): para el tope de peso y para ver si el tamaño cuadra. */
+        val duracionMin: Int? = null,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Lo que debería durar lo que se reproduce (TMDB), o null si no se sabe. */
+    fun duracionEsperadaMin(): Int? = contexto.duracionMin
 
     var contexto: Contexto = Contexto()
         private set
@@ -87,6 +94,7 @@ object Castellano {
                 titulos = datos.titulos,
                 anio = if (serie) null else (datos.anio ?: contexto.anio),
                 anioSerie = if (serie) (datos.anio ?: contexto.anioSerie) else null,
+                duracionMin = datos.duracionMin,
             )
         }
     }
@@ -96,6 +104,7 @@ object Castellano {
         anio = contexto.anio,
         temporada = contexto.temporada,
         episodio = contexto.episodio,
+        duracionMin = contexto.duracionMin,
         anime = anime,
     )
 
@@ -125,12 +134,45 @@ object Castellano {
         return runCatching { ValidadorTitulo.comprobar(soloArchivo, peticion()) == Confirmacion.DESCARTADO }.getOrDefault(false)
     }
 
+    private val EPISODIO_SUELTO = Regex("""\bS[0-9]{1,2}\s?E[0-9]{1,4}\b|\b[0-9]{1,2}x[0-9]{2,3}\b|\bcap\.?\s?[0-9]{3,4}\b""", RegexOption.IGNORE_CASE)
+
+    /** Megabits por segundo normales para cada tipo de copia y resolución (lo habitual, no el máximo). */
+    private fun mbpsHabitual(alto: Int?, tipo: Tipo): Double {
+        val a = alto ?: 1080
+        return when (tipo) {
+            Tipo.REMUX -> if (a >= 2160) 70.0 else if (a >= 1080) 32.0 else 20.0
+            Tipo.BLURAY -> if (a >= 2160) 45.0 else if (a >= 1080) 14.0 else 7.0
+            Tipo.WEBDL -> if (a >= 2160) 22.0 else if (a >= 1080) 8.0 else 4.0
+            Tipo.HDTV -> if (a >= 1080) 6.0 else if (a >= 720) 4.0 else 3.0
+            Tipo.RIP, Tipo.MICRO -> if (a >= 2160) 15.0 else if (a >= 1080) 5.0 else 2.5
+            Tipo.DESCONOCIDO -> if (a >= 2160) 40.0 else if (a >= 1080) 12.0 else 6.0
+        }
+    }
+
+    /**
+     * Series: el archivo pesa lo que pesaría un episodio de más del doble de lo que dura este. Es otra serie con el
+     * mismo nombre y los mismos números de episodio: «One Piece [HDTV 1080p][Cap.101]» de 2,8 GB (la de imagen real,
+     * de una hora) cuando el episodio del anime dura 24 minutos.
+     */
+    private fun tamanoNoCuadra(s: StreamItem): Boolean {
+        if (contexto.temporada == null) return false
+        val minutos = contexto.duracionMin?.takeIf { it > 0 } ?: return false
+        val calidad = runCatching { ClasificadorCalidad.clasificar(candidato(s, true)) }.getOrNull() ?: return false
+        // El tamaño exacto del archivo o, si no, el del texto solo cuando nombra un episodio suelto (en un paquete de
+        // temporada el texto puede dar el tamaño de todo el paquete).
+        val bytes = s.behaviorHints.videoSize?.takeIf { it > 0 }
+            ?: calidad.bytes?.takeIf { EPISODIO_SUELTO.containsMatchIn(texto(s)) }
+            ?: return false
+        val minutosQueDaria = bytes * 8.0 / (mbpsHabitual(calidad.alto, calidad.tipo) * 1e6) / 60.0
+        return minutosQueDaria > minutos * 2.2
+    }
+
     /**
      * Otra serie con el mismo nombre (el anime de One Piece de 1999 y la de imagen real de 2023): el enlace lleva un año
      * delante del episodio que no es el de la serie (con un año de margen).
      */
     private fun deOtraSerie(s: StreamItem): Boolean {
-        if (archivoDeOtroTitulo(s)) return true
+        if (archivoDeOtroTitulo(s) || tamanoNoCuadra(s)) return true
         val anio = contexto.anioSerie ?: return false
         return ANIO_ANTES_DEL_EPISODIO.findAll(texto(s)).any { m ->
             val otro = m.groupValues[1].toIntOrNull() ?: return@any false
@@ -182,7 +224,7 @@ object Castellano {
             .maxWithOrNull(compareBy<Puntuado>({ it.calidad.alto ?: 0 }, { it.puntos }))
     }
 
-    private val preferencias = Preferencias()
+    private val preferencias: Preferencias get() = CastellanoCalidad.preferencias()
     private val JAPONES_O_DUAL = setOf(AudioAnime.JAPONES, AudioAnime.DUAL)
 
     private fun texto(s: StreamItem): String = listOfNotNull(

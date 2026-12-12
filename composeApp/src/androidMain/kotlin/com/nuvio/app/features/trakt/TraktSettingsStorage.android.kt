@@ -8,6 +8,7 @@ internal actual object TraktSettingsStorage {
     private const val preferencesName = "nuvio_trakt_settings"
     private const val payloadKey = "trakt_settings_payload"
     private const val pendingWatchProgressSourceKey = "pending_watch_progress_source"
+    private const val customClientIdKey = "viewbox_trakt_client_id"
 
     private var preferences: SharedPreferences? = null
 
@@ -39,6 +40,16 @@ internal actual object TraktSettingsStorage {
         preferences
             ?.edit()
             ?.remove(ProfileScopedKey.of(pendingWatchProgressSourceKey, profileId))
+            ?.apply()
+    }
+
+    actual fun loadCustomClientId(): String? =
+        preferences?.getString(ProfileScopedKey.of(customClientIdKey), null)
+
+    actual fun saveCustomClientId(value: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(customClientIdKey), value)
             ?.apply()
     }
 }

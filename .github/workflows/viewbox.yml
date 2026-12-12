@@ -3,8 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+# El repositorio público solo compila; la IPA (con las claves dentro) se publica en el privado.
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: viewbox-${{ github.ref }}
   cancel-in-progress: true
@@ -66,12 +67,17 @@ jobs:
       - name: Ajustes de ViewBox
         env:
           TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
           {
             echo "NUVIO_IOS_DISTRIBUTION=full"
             echo "TRAKT_CLIENT_ID=${TRAKT_CLIENT_ID}"
             echo "TRAKT_REDIRECT_URI=viewbox://auth/trakt"
+            echo "TMDB_API_KEY=${TMDB_API_KEY}"
           } > local.properties
+          # Solo se dice si cada clave ha llegado, nunca su valor.
+          [ -n "${TRAKT_CLIENT_ID}" ] && echo "Clave de Trakt: sí" || echo "Clave de Trakt: no"
+          [ -n "${TMDB_API_KEY}" ] && echo "Clave de TMDB: sí" || echo "Clave de TMDB: no"
       - name: Memoria de Gradle para el runner
         run: |
           mkdir -p ~/.gradle
@@ -81,6 +87,8 @@ jobs:
             echo "org.gradle.parallel=false"
             echo "org.gradle.workers.max=1"
             echo "kotlin.native.disableCompilerDaemon=true"
+            # Sin caché de resultados: llevan las claves dentro y la caché de un repositorio público no es privada.
+            echo "org.gradle.caching=false"
             echo "nuvio.ios.releaseDisablePhases=DevirtualizationAnalysis,Devirtualization,RemoveRedundantCallsToStaticInitializersPhase"
           } >> ~/.gradle/gradle.properties
           cat ~/.gradle/gradle.properties
@@ -95,13 +103,19 @@ jobs:
         run: |
           grep -E '(^e: |error:)' compilacion.log | sort -u | head -60
           { echo '## Errores'; echo '```'; grep -E '(^e: |error:)' compilacion.log | sort -u | head -80; echo '```'; tail -40 compilacion.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Publicar en Releases
+      - name: Publicar en el repositorio privado
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.VIEWBOX_PRIVADO_TOKEN }}
         run: |
           set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::Falta el secreto VIEWBOX_PRIVADO_TOKEN: la IPA no se publica en ningún sitio."
+            exit 1
+          fi
           ipa="$(find build/ios-ipa -name '*.ipa' | head -1)"
           cp "$ipa" ViewBox.ipa
           ls -lh ViewBox.ipa
-          gh release create "viewbox-${GITHUB_RUN_NUMBER}" ViewBox.ipa --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "ViewBox ${GITHUB_RUN_NUMBER}" --notes "IPA sin firmar para SideStore o LiveContainer. Basada en Nuvio $(cat .nuvio-upstream)."
+          version="$(grep '^MARKETING_VERSION=' iosApp/Configuration/Version.xcconfig | cut -d= -f2)"
+          gh release create "viewbox-${GITHUB_RUN_NUMBER}" ViewBox.ipa --repo iOSbalance97/ViewBox-privado \
+            --title "ViewBox ${version} (${GITHUB_RUN_NUMBER})" \
+            --notes "IPA sin firmar para SideStore o LiveContainer. Versión ${version}, código ${GITHUB_SHA::7}. Basada en Nuvio $(cat .nuvio-upstream)."

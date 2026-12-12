@@ -509,8 +509,8 @@
     <string name="compose_settings_page_integrations">Integraciones</string>
     <string name="compose_settings_page_licenses_attributions">Licencias y atribución</string>
     <string name="compose_settings_page_mdblist_ratings">Calificaciones de MDBList</string>
-    <string name="compose_settings_page_meta_screen">Pantalla meta</string>
-    <string name="settings_appearance_section_detail_page">PANTALLA META</string>
+    <string name="compose_settings_page_meta_screen">Ficha del título</string>
+    <string name="settings_appearance_section_detail_page">FICHA DEL TÍTULO</string>
     <string name="compose_settings_page_notifications">Notificaciones</string>
     <string name="compose_settings_page_playback">Reproducción</string>
     <string name="compose_settings_page_plugins">Plugins</string>
@@ -968,7 +968,7 @@
     <string name="settings_meta_hero_trailer_playback">Reproducción del tráiler del héroe</string>
     <string name="settings_meta_hero_trailer_playback_description">Reproduzca vistas previas de avances en el héroe de metadatos cuando haya un avance disponible.</string>
     <string name="settings_meta_episode_cards">Tarjetas de episodios</string>
-    <string name="settings_meta_episode_cards_description">Elige cómo se muestran los episodios en la pantalla de metadatos.</string>
+    <string name="settings_meta_episode_cards_description">Elige cómo se muestran los episodios en la ficha del título.</string>
     <string name="settings_meta_episode_style_horizontal">Horizontal</string>
     <string name="settings_meta_episode_style_horizontal_description">Tarjetas en fila estilo fondo</string>
     <string name="settings_meta_episode_style_list">Lista</string>
@@ -1286,7 +1286,7 @@
     <string name="settings_tmdb_module_production_companies">Productoras</string>
     <string name="settings_tmdb_module_production_companies_description">Usar metadatos de productoras de TMDB en la pantalla de detalles.</string>
     <string name="settings_tmdb_module_season_posters">Pósters de temporada</string>
-    <string name="settings_tmdb_module_season_posters_description">Usar pósters de temporada de TMDB en el selector de temporadas de la pantalla de metadatos para series.</string>
+    <string name="settings_tmdb_module_season_posters_description">Usar pósters de temporada de TMDB en el selector de temporadas de la ficha del título para series.</string>
     <string name="settings_tmdb_module_trailers">Tráilers</string>
     <string name="settings_tmdb_module_trailers_description">Obtener y mostrar la sección de vídeos de tráiler de TMDB en páginas de detalles.</string>
     <string name="settings_tmdb_preferred_language">Idioma preferido</string>
@@ -1306,7 +1306,7 @@
     <string name="settings_trakt_features">FUNCIONES</string>
     <string name="settings_trakt_finish_sign_in">Completa el inicio de sesión de Trakt en tu navegador</string>
     <string name="settings_trakt_intro_description">Haz seguimiento de lo que ves, guarda en tu lista o listas personalizadas y mantén tu biblioteca sincronizada con Trakt.</string>
-    <string name="settings_trakt_missing_credentials">Faltan credenciales de Trakt en local.properties (TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET).</string>
+    <string name="settings_trakt_missing_credentials">Faltan las credenciales de Trakt. Pon el Client ID de tu aplicación de Trakt en «Usar mi propia aplicación de Trakt».</string>
     <string name="settings_trakt_open_login">Abrir inicio de sesión de Trakt</string>
     <string name="settings_trakt_save_actions_description">Tus acciones de Guardar ahora pueden apuntar a la watchlist de Trakt y a listas personales.</string>
     <string name="settings_trakt_sign_in_description">Inicia sesión con Trakt para habilitar el guardado basado en listas y el modo biblioteca de Trakt.</string>

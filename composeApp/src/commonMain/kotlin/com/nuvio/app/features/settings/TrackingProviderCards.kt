@@ -227,6 +227,8 @@ internal fun TrackingProviderCards(
             onConnectWithCodeRequested = onTraktConnectWithCode,
             modifier = Modifier.fillMaxWidth(),
         )
+        // ViewBox: aplicación de Trakt propia de este perfil.
+        TraktClientIdPropio(modifier = Modifier.fillMaxWidth())
         SimklProviderCard(
             uiState = simklUiState,
             isSyncing = syncState.isLoading,

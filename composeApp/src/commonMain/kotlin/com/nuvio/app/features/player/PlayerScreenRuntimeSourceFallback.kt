@@ -116,12 +116,16 @@ internal fun PlayerScreenRuntime.tryNextUsenetReleaseAfterError(message: String?
  *
  * Returns `true` when a fallback was started and the error must not be shown yet.
  */
-internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(message: String?): Boolean {
+internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(
+    message: String?,
+    // ViewBox: también cuando el enlace ya ha empezado, si lo que se reproduce es un vídeo de aviso de la fuente.
+    aunqueYaHayaEmpezado: Boolean = false,
+): Boolean {
     if (sourceFallbackJob?.isActive == true) return true
     val settings = playerSettingsUiState
     if (!settings.streamAutoPlayFallbackActive) return false
     if (!isIos && settings.autoSwitchPlaybackEngineOnError) return false
-    if (initialLoadCompleted) return false
+    if (initialLoadCompleted && !aunqueYaHayaEmpezado) return false
     val failedUrl = activeSourceUrl
     if (failedUrl.isBlank() || failedUrl != autoSelectedSourceUrl) return false
     if (sourceFallbackAttempts >= settings.streamAutoPlayFallbackMaxSources) return false

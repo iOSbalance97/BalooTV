@@ -20,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,8 @@ internal fun PlaybackStreamSettings(
 ) {
     var showReuseCacheDurationDialog by remember { mutableStateOf(false) }
     var showAutoPlayModeDialog by remember { mutableStateOf(false) }
+    var mostrarNivelCalidad by remember { mutableStateOf(false) }
+    val nivelCalidad by com.nuvio.app.features.castellano.CastellanoCalidad.nivel.collectAsState()
     var showSmartStreamPreferences by remember { mutableStateOf(false) }
     val smartStreamSettings by SmartStreamSettingsRepository.state.collectAsStateWithLifecycle()
     val smartAutoPlay = smartStreamSettings.autoPlay
@@ -127,6 +130,16 @@ internal fun PlaybackStreamSettings(
                     isTablet = isTablet,
                     onClick = { showAutoPlayModeDialog = true },
                 )
+                // ViewBox: tope de calidad del modo castellano.
+                if (!smartAutoPlay && settings.streamAutoPlayMode == StreamAutoPlayMode.CASTELLANO) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsNavigationRow(
+                        title = "Calidad en castellano",
+                        description = nivelCalidad.titulo + " · " + nivelCalidad.descripcion,
+                        isTablet = isTablet,
+                        onClick = { mostrarNivelCalidad = true },
+                    )
+                }
                 if (!smartAutoPlay && settings.streamAutoPlayMode == StreamAutoPlayMode.REGEX_MATCH) {
                     SettingsGroupDivider(isTablet = isTablet)
                     val notSetLabel = stringResource(Res.string.settings_playback_not_set)
@@ -295,6 +308,32 @@ internal fun PlaybackStreamSettings(
 
     if (showSmartStreamPreferences) {
         SmartStreamPreferencesSheet(onDismiss = { showSmartStreamPreferences = false })
+    }
+
+    if (mostrarNivelCalidad) {
+        com.nuvio.app.core.ui.DialogSurface(
+            onDismissRequest = { mostrarNivelCalidad = false },
+            title = "Calidad en castellano",
+            message = "Cuánto puede pesar lo que se elige solo. Lo recomendado en este aparato: " +
+                com.nuvio.app.features.castellano.CastellanoCalidad.predeterminado().titulo + ".",
+        ) {
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            ) {
+                com.nuvio.app.features.castellano.NivelCalidad.entries.forEach { nivel ->
+                    com.nuvio.app.core.ui.DialogOption(
+                        text = nivel.titulo,
+                        description = nivel.descripcion,
+                        selected = nivel == nivelCalidad,
+                        onClick = {
+                            com.nuvio.app.features.castellano.CastellanoCalidad.cambiar(nivel)
+                            mostrarNivelCalidad = false
+                        },
+                    )
+                }
+            }
+        }
     }
 
     if (showAutoPlayModeDialog) {

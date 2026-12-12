@@ -18,7 +18,8 @@ import kotlinx.serialization.json.Json
  */
 internal object CastellanoTitulos {
 
-    data class Datos(val titulos: TitulosTmdb, val anio: Int?)
+    /** [duracionMin]: lo que dura la película, o un episodio de la serie; null si TMDB no lo sabe. */
+    data class Datos(val titulos: TitulosTmdb, val anio: Int?, val duracionMin: Int? = null)
 
     private val json = Json { ignoreUnknownKeys = true }
     private val memoria = HashMap<String, Datos>()
@@ -51,6 +52,8 @@ internal object CastellanoTitulos {
                     en = en("en", "US") ?: en("en", null),
                 ),
                 anio = (r.releaseDate ?: r.firstAirDate)?.take(4)?.toIntOrNull(),
+                duracionMin = (r.runtime ?: r.episodeRunTime.filter { it > 0 }.minOrNull() ?: r.lastEpisodeToAir?.runtime)
+                    ?.takeIf { it > 0 },
             )
             if (memoria.size > 300) memoria.clear()
             memoria[clave] = datos
@@ -70,8 +73,14 @@ internal object CastellanoTitulos {
         @SerialName("original_name") val originalName: String? = null,
         @SerialName("release_date") val releaseDate: String? = null,
         @SerialName("first_air_date") val firstAirDate: String? = null,
+        val runtime: Int? = null,
+        @SerialName("episode_run_time") val episodeRunTime: List<Int> = emptyList(),
+        @SerialName("last_episode_to_air") val lastEpisodeToAir: Episodio? = null,
         val translations: Traducciones? = null,
     )
+
+    @Serializable
+    private data class Episodio(val runtime: Int? = null)
 
     @Serializable
     private data class Traducciones(val translations: List<Traduccion> = emptyList())

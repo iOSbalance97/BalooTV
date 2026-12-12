@@ -167,6 +167,7 @@ object MetaScreenSettingsRepository {
     }
 
     private val definitions = listOf(
+        // ViewBox: orden predeterminado (lo que deja «Restablecer»): primero los episodios, luego lo demás.
         MetaScreenSectionDefinition(
             key = MetaScreenSectionKey.ACTIONS,
             titleRes = Res.string.meta_section_actions_title,
@@ -176,6 +177,16 @@ object MetaScreenSettingsRepository {
             key = MetaScreenSectionKey.OVERVIEW,
             titleRes = Res.string.meta_section_overview_title,
             descriptionRes = Res.string.meta_section_overview_description,
+        ),
+        MetaScreenSectionDefinition(
+            key = MetaScreenSectionKey.EPISODES,
+            titleRes = Res.string.settings_meta_episodes,
+            descriptionRes = Res.string.meta_section_episodes_description,
+        ),
+        MetaScreenSectionDefinition(
+            key = MetaScreenSectionKey.TRAILERS,
+            titleRes = Res.string.settings_meta_trailers,
+            descriptionRes = Res.string.meta_section_trailers_description,
         ),
         MetaScreenSectionDefinition(
             key = MetaScreenSectionKey.PRODUCTION,
@@ -191,16 +202,6 @@ object MetaScreenSettingsRepository {
             key = MetaScreenSectionKey.COMMENTS,
             titleRes = Res.string.settings_meta_comments,
             descriptionRes = Res.string.meta_section_comments_description,
-        ),
-        MetaScreenSectionDefinition(
-            key = MetaScreenSectionKey.TRAILERS,
-            titleRes = Res.string.settings_meta_trailers,
-            descriptionRes = Res.string.meta_section_trailers_description,
-        ),
-        MetaScreenSectionDefinition(
-            key = MetaScreenSectionKey.EPISODES,
-            titleRes = Res.string.settings_meta_episodes,
-            descriptionRes = Res.string.meta_section_episodes_description,
         ),
         MetaScreenSectionDefinition(
             key = MetaScreenSectionKey.DETAILS,
