@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="downloads_background_mode_title">Seguir descargando en segundo plano</string>
+    <string name="downloads_background_mode_description">Las descargas van a toda velocidad con ViewBox abierta. Cuando la app queda en segundo plano, siguen con el gestor de descargas del sistema en vez de pararse. Se paran si cierras ViewBox deslizándola.</string>
+</resources>

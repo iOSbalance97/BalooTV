@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="smart_downloads_title">Descargas inteligentes</string>
+    <string name="smart_downloads_description">Gestiona solo los episodios descargados de las series que ves.</string>
+    <string name="smart_downloads_auto_delete_title">Borrar solos los episodios vistos</string>
+    <string name="smart_downloads_auto_delete_description">Borra los episodios descargados cuando terminas de verlos y sales del reproductor.</string>
+    <string name="smart_downloads_auto_next_title">Descargar solo el siguiente episodio</string>
+    <string name="smart_downloads_auto_next_description">Añade a la cola el siguiente episodio con wifi mientras ves una serie.</string>
+    <string name="smart_downloads_queued_toast">Descargas inteligentes: T%1$dE%2$d en cola</string>
+    <string name="smart_downloads_trigger_title">Descargar el siguiente episodio al llegar al</string>
+    <string name="smart_downloads_trigger_option_start">Principio (5%)</string>
+    <string name="smart_downloads_trigger_option_percent">%1$d%</string>
+    <string name="smart_downloads_failed_episode_toast">Descargas inteligentes: no hay fuente descargable para T%1$dE%2$d</string>
+    <string name="smart_downloads_failed_toast">Descargas inteligentes: no se pudo añadir el siguiente episodio a la cola</string>
+    <string name="smart_downloads_source_scope_title">Fuentes de las descargas inteligentes</string>
+    <string name="settings_playback_preload_next_episode_smart_downloads">Desactivado mientras las descargas inteligentes bajan el siguiente episodio.</string>
+</resources>

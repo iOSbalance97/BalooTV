@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_backup_section">COPIA DE SEGURIDAD</string>
+    <string name="settings_backup_include_sensitive">Incluir datos privados</string>
+    <string name="settings_backup_include_sensitive_description">Añade al archivo las claves de la API, las de debrid, los complementos, la TV en directo y el identificador de Discord. Guarda ese archivo en privado</string>
+    <string name="settings_backup_export">Exportar los ajustes</string>
+    <string name="settings_backup_export_description">Guarda los ajustes y los complementos en un archivo. Nunca incluye las colecciones, los servicios de seguimiento ni tu cuenta de ViewBox</string>
+    <string name="settings_backup_export_done">Ajustes exportados</string>
+    <string name="settings_backup_export_failed">No se pudieron exportar los ajustes</string>
+    <string name="settings_backup_import">Importar los ajustes</string>
+    <string name="settings_backup_import_description">Recupera los ajustes desde un archivo exportado</string>
+    <string name="settings_backup_importing">Importando los ajustes…</string>
+    <string name="settings_backup_import_confirm_title">¿Importar los ajustes?</string>
+    <string name="settings_backup_import_confirm_message">Los ajustes del archivo sustituirán a los de este perfil. Se añadirán los complementos que falten. Tus claves de la API, complementos y TV en directo no cambian.</string>
+    <string name="settings_backup_import_confirm_message_sensitive">Los ajustes del archivo sustituirán a los de este perfil, incluidas las claves de la API y de debrid. Se añadirán los complementos, buscadores y fuentes de TV en directo que falten.</string>
+    <string name="settings_backup_import_confirm_action">Importar</string>
+    <string name="settings_backup_import_done">Ajustes importados</string>
+    <string name="settings_backup_import_partial">Ajustes importados, pero algunas partes no se pudieron aplicar</string>
+    <string name="settings_backup_import_failed">No se pudieron importar los ajustes</string>
+    <string name="settings_backup_import_invalid">Este archivo no es una exportación de ajustes de ViewBox</string>
+</resources>

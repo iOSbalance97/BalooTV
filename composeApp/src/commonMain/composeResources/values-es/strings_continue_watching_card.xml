@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_continue_watching_card_show_title_title">Mostrar el título en las tarjetas</string>
+    <string name="settings_continue_watching_card_show_title_description">Muestra el título, el episodio y su nombre sobre la imagen. La barra de progreso sigue visible.</string>
+    <string name="settings_continue_watching_card_show_badge_title">Mostrar la etiqueta de estado</string>
+    <string name="settings_continue_watching_card_show_badge_description">Muestra en las tarjetas el porcentaje visto, Siguiente y la fecha de emisión.</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plugins_scraper_concurrency_title">Buscadores a la vez</string>
+    <string name="plugins_scraper_concurrency_desc">Cuántos buscadores de complementos funcionan a la vez al buscar fuentes. Menos gasta menos memoria; sin límite acaba antes en aparatos potentes.</string>
+    <string name="plugins_scraper_concurrency_unlimited">Sin límite</string>
+</resources>

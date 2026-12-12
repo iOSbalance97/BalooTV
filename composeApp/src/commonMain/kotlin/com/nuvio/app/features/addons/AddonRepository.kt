@@ -63,13 +63,14 @@ internal fun shouldPushAddonsToServer(authState: AuthState): Boolean =
 
 /**
  * Las fuentes con las que arranca ViewBox, sin ninguna clave dentro: cada uno pone la suya.
- * Torrentio usa la cuenta de TorBox o Premiumize de Ajustes → Debrid; PeLis se configura una vez desde su web
- * (botón «Configurar») y la versión con la clave ocupa el sitio de esta.
+ * Torrentio usa la cuenta de TorBox o Premiumize de Ajustes → Debrid; PeLis y AnimeSub+ se configuran una vez desde su
+ * web (botón «Configurar») y la versión con la clave ocupa el sitio de la vacía.
  */
 internal val VIEWBOX_DEFAULT_ADDONS = listOf(
     "https://catalog.nuvio.tv/manifest.json",
     "https://pelis-addon.com/manifest.json",
     "https://torrentio.strem.fun/manifest.json",
+    "https://animesub.duckdns.org/manifest.json",
     "https://opensubtitles-v3.strem.io/manifest.json",
 )
 

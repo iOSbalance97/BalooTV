@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_tv_refresh_channels_done">Lista actualizada (%1$d canales)</string>
+    <string name="live_tv_refresh_done">Actualizado</string>
+    <string name="live_tv_refresh_failed">No se pudo actualizar: %1$s</string>
+</resources>

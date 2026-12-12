@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_lift_subtitles_with_controls">Subir los subtítulos sobre los controles</string>
+    <string name="settings_playback_lift_subtitles_with_controls_description">Sube los subtítulos mientras se ven los controles para que la barra de progreso no los tape.</string>
+</resources>

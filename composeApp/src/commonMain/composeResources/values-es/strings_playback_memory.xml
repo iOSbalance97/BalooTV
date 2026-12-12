@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_low_memory_high_resolution">Queda poca memoria. La reproducción en 4K puede pararse de repente.</string>
+    <string name="playback_low_memory_high_resolution_critical">Queda muy poca memoria. La app puede cerrarse durante la reproducción. Si pasa, elige una fuente de menor resolución.</string>
+</resources>

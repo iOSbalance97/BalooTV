@@ -29,7 +29,14 @@ import com.nuvio.app.features.streams.SmartStreamQuality
 object Castellano {
 
     /** Lo que se está buscando: temporada, episodio, año y si es anime. Lo fija la pantalla de fuentes. */
-    data class Contexto(val temporada: Int? = null, val episodio: Int? = null, val anio: Int? = null, val anime: Boolean = false)
+    data class Contexto(
+        val temporada: Int? = null,
+        val episodio: Int? = null,
+        val anio: Int? = null,
+        val anime: Boolean = false,
+        /** Año en que empezó la serie (solo series): para no confundirla con otra del mismo nombre. */
+        val anioSerie: Int? = null,
+    )
 
     var contexto: Contexto = Contexto()
         private set
@@ -55,7 +62,7 @@ object Castellano {
         val anio = if (propio) meta?.releaseInfo?.let { ANIO.find(it)?.value?.toIntOrNull() } else null
         val anime = propio && meta != null && meta.genres.any { ANIMACION.containsMatchIn(it) || it.equals("Anime", true) } &&
             (JAPON.containsMatchIn(meta.country.orEmpty()) || JAPON.containsMatchIn(meta.language.orEmpty()))
-        contexto = Contexto(season, episode, if (season == null) anio else null, anime)
+        contexto = Contexto(season, episode, if (season == null) anio else null, anime, if (season != null) anio else null)
         // Otro vídeo: lo que se preparaba para el anterior ya no sirve (el mismo, al recargar fuentes, sigue).
         if (videoId != this.videoId) CastellanoMejora.descartar()
         this.videoId = videoId
@@ -71,6 +78,24 @@ object Castellano {
     )
 
     private val CASTELLANO = setOf(Idioma.CASTELLANO_SEGURO, Idioma.CASTELLANO_PROBABLE)
+
+    /** «One.Piece.2023.S01E01», «One Piece (2023) - S02E05»: el año justo antes del episodio. */
+    private val ANIO_ANTES_DEL_EPISODIO = Regex(
+        """(?<![0-9])((?:19|20)[0-9]{2})(?![0-9p])\)?[\s._\-\]]*S[0-9]{1,2}(?:E[0-9]{1,4}|\b)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * Otra serie con el mismo nombre (el anime de One Piece de 1999 y la de imagen real de 2023): el enlace lleva un año
+     * delante del episodio que no es el de la serie (con un año de margen).
+     */
+    private fun deOtraSerie(s: StreamItem): Boolean {
+        val anio = contexto.anioSerie ?: return false
+        return ANIO_ANTES_DEL_EPISODIO.findAll(texto(s)).any { m ->
+            val otro = m.groupValues[1].toIntOrNull() ?: return@any false
+            kotlin.math.abs(otro - anio) > 1
+        }
+    }
 
     /** Ya listo para ver (⚡) o sin saber; no lo está si hay que descargarlo (⏳). */
     private fun listo(s: StreamItem): Boolean =
@@ -144,8 +169,12 @@ object Castellano {
      * Para reproducir solo: las fuentes que el motor elegiría (castellano, del título pedido, 1080p o más), la mejor
      * primero. Vacío si no hay nada que valga: entonces se abre la lista para elegir a mano.
      */
-    fun elegibles(streams: List<StreamItem>, grupo: String? = null): List<StreamItem> {
-        if (streams.isEmpty()) return emptyList()
+    fun elegibles(todos: List<StreamItem>, grupo: String? = null): List<StreamItem> {
+        val streams = todos.filterNot(::deOtraSerie)
+        if (streams.isEmpty()) {
+            ultimaMejora = null
+            return emptyList()
+        }
         val porCandidato = streams.associateBy { candidato(it, listo(it)) }
         val eleccion = elegir(porCandidato.keys.toList(), grupo)
         if (eleccion !is Eleccion.Elegido) {
@@ -164,7 +193,11 @@ object Castellano {
     /** Todas, castellano primero y por calidad: para preparar enlaces en ese orden. */
     fun ordenar(streams: List<StreamItem>): List<StreamItem> =
         streams.map { s -> s to runCatching { puntuado(s) }.getOrNull() }
-            .sortedWith(compareBy<Pair<StreamItem, Puntuado?>> { it.second?.let { p -> rango(p.idioma) } ?: 9 }.thenByDescending { it.second?.puntos ?: 0 })
+            .sortedWith(
+                compareBy<Pair<StreamItem, Puntuado?>> { deOtraSerie(it.first) }
+                    .thenBy { it.second?.let { p -> rango(p.idioma) } ?: 9 }
+                    .thenByDescending { it.second?.puntos ?: 0 },
+            )
             .map { it.first }
 
     private fun puntuado(s: StreamItem): Puntuado = SelectorBalooTV.puntuar(candidato(s, listo(s)), peticion(), preferencias)
@@ -176,6 +209,8 @@ object Castellano {
         Idioma.SIN_ESPANOL -> 2
         Idioma.LATINO -> 4
     }
+
+    private val OTRA_SERIE = StreamBadge("Otra serie", tagColor = "#3A3A40", textColor = "#D0D0D0")
 
     private fun insignia(i: Idioma): StreamBadge? = when (i) {
         Idioma.CASTELLANO_SEGURO, Idioma.CASTELLANO_PROBABLE -> StreamBadge("Castellano", tagColor = "#C8762E", textColor = "#FFFFFF")
@@ -198,9 +233,14 @@ object Castellano {
                 }
                 Triple(s, idioma, p?.puntos ?: 0)
             }
-            val ordenados = puntuados.sortedWith(compareBy<Triple<StreamItem, Idioma, Int>> { rango(it.second) }.thenByDescending { it.third })
+            // Lo de otra serie con el mismo nombre va al final y se marca, para que se vea por qué no se eligió.
+            val ordenados = puntuados.sortedWith(
+                compareBy<Triple<StreamItem, Idioma, Int>> { deOtraSerie(it.first) }
+                    .thenBy { rango(it.second) }
+                    .thenByDescending { it.third },
+            )
             g.copy(streams = ordenados.map { (s, idioma, _) ->
-                val b = insignia(idioma)
+                val b = if (deOtraSerie(s)) OTRA_SERIE else insignia(idioma)
                 if (b == null || s.badges.any { it.name == b.name }) s else s.copy(badges = listOf(b) + s.badges)
             })
         }

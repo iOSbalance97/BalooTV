@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_playback_avoid_display_cutout">Evitar la isla y las esquinas redondeadas</string>
+    <string name="settings_playback_avoid_display_cutout_description">Mete hacia dentro los controles del reproductor para que la isla, la cámara o las esquinas redondeadas no los tapen.</string>
+</resources>

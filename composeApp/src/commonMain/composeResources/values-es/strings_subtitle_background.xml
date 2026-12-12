@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subtitle_background_per_line">Fondo por línea</string>
+    <string name="subtitle_background_per_line_description">Ajusta el fondo a cada línea de texto en vez de un recuadro alrededor de todo el subtítulo.</string>
+</resources>
