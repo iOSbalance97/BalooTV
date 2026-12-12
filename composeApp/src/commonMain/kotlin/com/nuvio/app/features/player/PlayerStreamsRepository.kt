@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.castellano.Castellano
 import com.nuvio.app.features.streams.StreamItem
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
@@ -113,6 +114,9 @@ object PlayerStreamsRepository {
         forceRefresh: Boolean = false,
         parentMetaId: String? = null,
     ) {
+        // ViewBox: el motor del castellano tiene que saber qué episodio se busca; si no, juzga los enlaces del siguiente
+        // con los datos del anterior y descarta los de castellano por «otro episodio».
+        Castellano.preparar(videoId, season, episode)
         fetchStreams(
             type = type,
             videoId = videoId,

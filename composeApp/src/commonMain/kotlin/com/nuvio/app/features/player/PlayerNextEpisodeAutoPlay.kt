@@ -199,7 +199,13 @@ internal fun CoroutineScope.launchPlayerNextEpisodeAutoPlay(
             .toSet() + UsenetPlayback.autoPlayAddonNames()
         val debridSettings = DebridSettingsRepository.snapshot()
 
-        val timeoutSeconds = settings.streamAutoPlayTimeoutSeconds
+        // ViewBox: en castellano se espera a todas las fuentes como en la pantalla de fuentes (las de castellano suelen
+        // tardar más que Torrentio); con 3 segundos solo daba tiempo a Torrentio.
+        val timeoutSeconds = if (effectiveMode == StreamAutoPlayMode.CASTELLANO) {
+            maxOf(settings.streamAutoPlayTimeoutSeconds, CASTELLANO_ESPERA_SIGUIENTE_SEGUNDOS)
+        } else {
+            settings.streamAutoPlayTimeoutSeconds
+        }
         var autoSelectTriggered = false
         var timeoutElapsed = false
         var selectedStream: StreamItem? = null
@@ -434,3 +440,5 @@ internal fun PlayerScreenRuntime.cancelNextEpisodePreload() {
     nextEpisodePreloadJob = null
     nextEpisodePreloadTriggered = false
 }
+
+private const val CASTELLANO_ESPERA_SIGUIENTE_SEGUNDOS = 15

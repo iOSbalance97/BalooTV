@@ -105,12 +105,26 @@ object Castellano {
      */
 
     fun preparar(videoId: String, season: Int?, episode: Int?) {
+        // El mismo vídeo otra vez (el reproductor buscando el siguiente enlace): se conserva lo que ya se sabe.
+        if (videoId == this.videoId && season == contexto.temporada && episode == contexto.episodio) return
         val meta = MetaDetailsRepository.uiState.value.meta
         val propio = meta != null && (videoId.startsWith(meta.id) || (meta.imdbId != null && videoId.startsWith(meta.imdbId)))
         val anio = if (propio) meta?.releaseInfo?.let { ANIO.find(it)?.value?.toIntOrNull() } else null
         val anime = propio && meta != null && meta.genres.any { ANIMACION.containsMatchIn(it) || it.equals("Anime", true) } &&
             (JAPON.containsMatchIn(meta.country.orEmpty()) || JAPON.containsMatchIn(meta.language.orEmpty()))
+        val anterior = contexto
         contexto = Contexto(season, episode, if (season == null) anio else null, anime, if (season != null) anio else null)
+        // Otro episodio de la misma serie (el siguiente, desde el reproductor): los títulos y el año de la serie siguen
+        // valiendo mientras llega lo de TMDB, por si hay que elegir enseguida.
+        val mismaSerie = season != null && this.videoId != null && anterior.temporada != null &&
+            serieDe(videoId) == serieDe(this.videoId!!)
+        if (mismaSerie) {
+            contexto = contexto.copy(
+                titulos = anterior.titulos,
+                anioSerie = contexto.anioSerie ?: anterior.anioSerie,
+                anime = contexto.anime || anterior.anime,
+            )
+        }
         // Otro vídeo: lo que se preparaba para el anterior ya no sirve (el mismo, al recargar fuentes, sigue).
         if (videoId != this.videoId) CastellanoMejora.descartar()
         this.videoId = videoId
@@ -136,6 +150,10 @@ object Castellano {
         }
     }
 
+    /** «tt0388629:1:5» → «tt0388629»; «kitsu:12:5» → «kitsu:12». */
+    private fun serieDe(videoId: String): String =
+        if (videoId.startsWith("tt")) videoId.substringBefore(':') else videoId.split(':').take(2).joinToString(":")
+
     private fun peticion(anime: Boolean = false) = Peticion(
         titulos = contexto.titulos,
         anio = contexto.anio,
@@ -152,6 +170,17 @@ object Castellano {
         """(?<![0-9])((?:19|20)[0-9]{2})(?![0-9p])\)?[\s._\-\]]*S[0-9]{1,2}(?:E[0-9]{1,4}|\b)""",
         RegexOption.IGNORE_CASE,
     )
+
+    /** «Specials/[Erai-raws] Barto no Himitsu no Heya! - 01.mkv»: dentro del paquete, una carpeta de especiales o extras. */
+    private val CARPETA_DE_EXTRAS = Regex("""(?:^|[/\\])(?:specials?|extras?|featurettes?|bonus|sp|ova|ovas|ncop|nced|especiales)[/\\]""", RegexOption.IGNORE_CASE)
+
+    /** Series: el archivo que se reproduciría es un especial o un extra del paquete, no un episodio de la temporada. */
+    private fun esUnEspecial(s: StreamItem): Boolean {
+        val temporada = contexto.temporada ?: return false
+        if (temporada == 0) return false
+        val nombre = archivo(s) ?: return false
+        return CARPETA_DE_EXTRAS.containsMatchIn(nombre)
+    }
 
     private val EXTENSION_VIDEO = Regex("""\.(mkv|mp4|avi|m2ts|ts|mov|webm)\b""", RegexOption.IGNORE_CASE)
 
@@ -209,7 +238,7 @@ object Castellano {
      * delante del episodio que no es el de la serie (con un año de margen).
      */
     private fun deOtraSerie(s: StreamItem): Boolean {
-        if (descartado(s) || archivoDeOtroTitulo(s) || tamanoNoCuadra(s)) return true
+        if (descartado(s) || archivoDeOtroTitulo(s) || tamanoNoCuadra(s) || esUnEspecial(s)) return true
         val anio = contexto.anioSerie ?: return false
         return ANIO_ANTES_DEL_EPISODIO.findAll(texto(s)).any { m ->
             val otro = m.groupValues[1].toIntOrNull() ?: return@any false

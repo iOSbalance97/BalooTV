@@ -151,6 +151,16 @@ internal fun PlayerScreenRuntime.tryFallbackToNextSourceAfterError(
             var polls = 0
             while (sourceFallbackAttempts < playerSettingsUiState.streamAutoPlayFallbackMaxSources) {
                 val state = PlayerStreamsRepository.sourceState.value
+                // ViewBox: en castellano se elige con todas las fuentes, no con la primera que responde (Torrentio suele
+                // llegar antes que las de castellano), hasta el mismo tope de espera.
+                val buscandoAun = state.isAnyLoading && state.emptyStateReason == null
+                if (playerSettingsUiState.streamAutoPlayMode == StreamAutoPlayMode.CASTELLANO && buscandoAun &&
+                    polls < SOURCE_FALLBACK_POLL_COUNT
+                ) {
+                    delay(SOURCE_FALLBACK_POLL_INTERVAL_MS)
+                    polls++
+                    continue
+                }
                 val next = nextSourceFallbackCandidate(
                     streams = state.groups.flatMap { it.streams },
                     settings = playerSettingsUiState,
