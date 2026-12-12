@@ -2,6 +2,8 @@ package com.nuvio.app.features.castellano
 
 import app.balootv.cerebro.addons.Enlace
 import app.balootv.cerebro.fuentes.Candidato
+import app.balootv.cerebro.fuentes.Confirmacion
+import app.balootv.cerebro.fuentes.ValidadorTitulo
 import app.balootv.cerebro.fuentes.AudioAnime
 import app.balootv.cerebro.fuentes.ClasificadorAnime
 import app.balootv.cerebro.fuentes.Eleccion
@@ -21,6 +23,10 @@ import com.nuvio.app.features.streams.StreamBadge
 import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.streams.SmartInstant
 import com.nuvio.app.features.streams.SmartStreamQuality
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * La prioridad de ViewBox: castellano de España y, dentro, la máxima calidad. Es el motor de BalooTV
@@ -36,7 +42,11 @@ object Castellano {
         val anime: Boolean = false,
         /** Año en que empezó la serie (solo series): para no confundirla con otra del mismo nombre. */
         val anioSerie: Int? = null,
+        /** Títulos de TMDB (España, México, original, inglés): para descartar otras entregas y homónimos. */
+        val titulos: TitulosTmdb = TitulosTmdb(),
     )
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     var contexto: Contexto = Contexto()
         private set
@@ -67,10 +77,22 @@ object Castellano {
         if (videoId != this.videoId) CastellanoMejora.descartar()
         this.videoId = videoId
         ultimaMejora = null
+        // Títulos y año de TMDB, también si se abre desde Seguir viendo o el inicio (sin la ficha cargada). Tarda menos
+        // que las fuentes en responder; si aún no han llegado, el motor sigue con lo que hay.
+        val serie = season != null
+        scope.launch {
+            val datos = CastellanoTitulos.buscar(videoId, serie) ?: return@launch
+            if (this@Castellano.videoId != videoId) return@launch
+            contexto = contexto.copy(
+                titulos = datos.titulos,
+                anio = if (serie) null else (datos.anio ?: contexto.anio),
+                anioSerie = if (serie) (datos.anio ?: contexto.anioSerie) else null,
+            )
+        }
     }
 
     private fun peticion(anime: Boolean = false) = Peticion(
-        titulos = TitulosTmdb(),
+        titulos = contexto.titulos,
         anio = contexto.anio,
         temporada = contexto.temporada,
         episodio = contexto.episodio,
@@ -85,11 +107,30 @@ object Castellano {
         RegexOption.IGNORE_CASE,
     )
 
+    private val EXTENSION_VIDEO = Regex("""\.(mkv|mp4|avi|m2ts|ts|mov|webm)\b""", RegexOption.IGNORE_CASE)
+
+    /** El nombre del archivo que se reproduce de verdad (en un pack, el de dentro), si se sabe. */
+    private fun archivo(s: StreamItem): String? =
+        s.behaviorHints.filename?.takeIf { it.isNotBlank() }
+            ?: listOfNotNull(s.title, s.description).flatMap { it.lines() }.map { it.trim() }
+                .firstOrNull { EXTENSION_VIDEO.containsMatchIn(it) }
+
+    /**
+     * El pack nombra lo pedido, pero el archivo es otra cosa: «Spider-Man Trilogía 2002-2007» con el archivo
+     * «Spider-Man.3.2007.mkv» cuando se pide la de 2002.
+     */
+    private fun archivoDeOtroTitulo(s: StreamItem): Boolean {
+        val nombre = archivo(s) ?: return false
+        val soloArchivo = Candidato(nombre, s.addonName, true, null, null, null, null)
+        return runCatching { ValidadorTitulo.comprobar(soloArchivo, peticion()) == Confirmacion.DESCARTADO }.getOrDefault(false)
+    }
+
     /**
      * Otra serie con el mismo nombre (el anime de One Piece de 1999 y la de imagen real de 2023): el enlace lleva un año
      * delante del episodio que no es el de la serie (con un año de margen).
      */
     private fun deOtraSerie(s: StreamItem): Boolean {
+        if (archivoDeOtroTitulo(s)) return true
         val anio = contexto.anioSerie ?: return false
         return ANIO_ANTES_DEL_EPISODIO.findAll(texto(s)).any { m ->
             val otro = m.groupValues[1].toIntOrNull() ?: return@any false
@@ -191,14 +232,16 @@ object Castellano {
     }
 
     /** Todas, castellano primero y por calidad: para preparar enlaces en ese orden. */
-    fun ordenar(streams: List<StreamItem>): List<StreamItem> =
-        streams.map { s -> s to runCatching { puntuado(s) }.getOrNull() }
+    fun ordenar(streams: List<StreamItem>): List<StreamItem> {
+        val fuera = streams.associateWith { deOtraSerie(it) }
+        return streams.map { s -> s to runCatching { puntuado(s) }.getOrNull() }
             .sortedWith(
-                compareBy<Pair<StreamItem, Puntuado?>> { deOtraSerie(it.first) }
+                compareBy<Pair<StreamItem, Puntuado?>> { fuera[it.first] == true }
                     .thenBy { it.second?.let { p -> rango(p.idioma) } ?: 9 }
                     .thenByDescending { it.second?.puntos ?: 0 },
             )
             .map { it.first }
+    }
 
     private fun puntuado(s: StreamItem): Puntuado = SelectorBalooTV.puntuar(candidato(s, listo(s)), peticion(), preferencias)
 
@@ -211,6 +254,7 @@ object Castellano {
     }
 
     private val OTRA_SERIE = StreamBadge("Otra serie", tagColor = "#3A3A40", textColor = "#D0D0D0")
+    private val OTRO_TITULO = StreamBadge("Otro título", tagColor = "#3A3A40", textColor = "#D0D0D0")
 
     private fun insignia(i: Idioma): StreamBadge? = when (i) {
         Idioma.CASTELLANO_SEGURO, Idioma.CASTELLANO_PROBABLE -> StreamBadge("Castellano", tagColor = "#C8762E", textColor = "#FFFFFF")
@@ -233,14 +277,15 @@ object Castellano {
                 }
                 Triple(s, idioma, p?.puntos ?: 0)
             }
-            // Lo de otra serie con el mismo nombre va al final y se marca, para que se vea por qué no se eligió.
+            // Lo de otra serie u otro título va al final y se marca, para que se vea por qué no se eligió.
+            val fuera = g.streams.associateWith { deOtraSerie(it) }
             val ordenados = puntuados.sortedWith(
-                compareBy<Triple<StreamItem, Idioma, Int>> { deOtraSerie(it.first) }
+                compareBy<Triple<StreamItem, Idioma, Int>> { fuera[it.first] == true }
                     .thenBy { rango(it.second) }
                     .thenByDescending { it.third },
             )
             g.copy(streams = ordenados.map { (s, idioma, _) ->
-                val b = if (deOtraSerie(s)) OTRA_SERIE else insignia(idioma)
+                val b = if (fuera[s] == true) (if (contexto.temporada != null) OTRA_SERIE else OTRO_TITULO) else insignia(idioma)
                 if (b == null || s.badges.any { it.name == b.name }) s else s.copy(badges = listOf(b) + s.badges)
             })
         }
