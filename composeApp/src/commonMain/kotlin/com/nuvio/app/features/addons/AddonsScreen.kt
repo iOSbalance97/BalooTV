@@ -163,6 +163,10 @@ private fun AddonsPageHeader(
             },
         )
 
+        // ViewBox: pasar las fuentes configuradas a otro aparato (otro iPhone o la tele).
+        SectionHeader("Pasar a otro aparato")
+        ViewBoxTraspasoCard()
+
         SectionHeader(stringResource(Res.string.addons_section_installed))
         if (uiState.addons.isEmpty()) {
             EmptyStateCard(usePersonalMediaCopy = usePersonalMediaCopy)
