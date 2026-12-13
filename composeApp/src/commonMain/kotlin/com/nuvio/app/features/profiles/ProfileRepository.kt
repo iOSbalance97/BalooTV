@@ -230,6 +230,8 @@ object ProfileRepository {
         BatchDownloadCoordinator.clearLocalState()
         ServerRepository.onProfileChanged()
         ProfileSettingsSync.onProfileChanged()
+        // ViewBox: claves y ajustes que dejó para este perfil un código de configuración pegado.
+        com.nuvio.app.features.addons.ViewBoxTraspaso.aplicarPendiente(profileIndex)
     }
 
     suspend fun pushProfiles(profiles: List<ProfilePushPayload>) {

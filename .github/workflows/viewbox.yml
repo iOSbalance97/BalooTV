@@ -1,13 +1,23 @@
 name: Compilar ViewBox
 on:
   workflow_dispatch:
+    inputs:
+      variante:
+        description: "PRIV (con tus claves, al repositorio privado) o PUBLIC (sin claves, a este repositorio)"
+        type: choice
+        options: [PRIV, PUBLIC]
+        default: PRIV
   push:
     branches: [main]
-# El repositorio público solo compila; la IPA (con las claves dentro) se publica en el privado.
+# Dos versiones de la misma app:
+#  - PRIV: lleva tus claves de Trakt y TMDB y se publica en el repositorio privado ViewBox-privado.
+#  - PUBLIC: sin ninguna clave (se ponen en Ajustes o con un código de configuración) y se publica aquí. Solo a mano.
 permissions:
   contents: read
+env:
+  VARIANTE: ${{ inputs.variante || 'PRIV' }}
 concurrency:
-  group: viewbox-${{ github.ref }}
+  group: viewbox-${{ github.ref }}-${{ inputs.variante || 'PRIV' }}
   cancel-in-progress: true
 
 jobs:
@@ -38,6 +48,8 @@ jobs:
           { echo '## Errores de Kotlin'; echo '```'; grep -E '^e: ' compilacion.log | sort -u | head -80; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
   ipa:
+    permissions:
+      contents: write
     # Mac Intel de GitHub: 14 GB de memoria (el M1 solo tiene 7 y no llega para enlazar Nuvio Enhanced).
     runs-on: macos-26-intel
     timeout-minutes: 330
@@ -69,6 +81,12 @@ jobs:
           TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
+          echo "Versión: ${VARIANTE}"
+          if [ "${VARIANTE}" = "PUBLIC" ]; then
+            # Sin claves dentro: cada uno pone las suyas en Ajustes o las pega con un código de configuración.
+            TRAKT_CLIENT_ID=""
+            TMDB_API_KEY=""
+          fi
           {
             echo "NUVIO_IOS_DISTRIBUTION=full"
             echo "TRAKT_CLIENT_ID=${TRAKT_CLIENT_ID}"
@@ -103,7 +121,8 @@ jobs:
         run: |
           grep -E '(^e: |error:)' compilacion.log | sort -u | head -60
           { echo '## Errores'; echo '```'; grep -E '(^e: |error:)' compilacion.log | sort -u | head -80; echo '```'; tail -40 compilacion.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Publicar en el repositorio privado
+      - name: Publicar PRIV en el repositorio privado
+        if: env.VARIANTE == 'PRIV'
         env:
           GH_TOKEN: ${{ secrets.VIEWBOX_PRIVADO_TOKEN }}
         run: |
@@ -113,9 +132,21 @@ jobs:
             exit 1
           fi
           ipa="$(find build/ios-ipa -name '*.ipa' | head -1)"
-          cp "$ipa" ViewBox.ipa
-          ls -lh ViewBox.ipa
+          cp "$ipa" ViewBox-PRIV.ipa
+          ls -lh ViewBox-PRIV.ipa
           version="$(grep '^MARKETING_VERSION=' iosApp/Configuration/Version.xcconfig | cut -d= -f2)"
-          gh release create "viewbox-${GITHUB_RUN_NUMBER}" ViewBox.ipa --repo iOSbalance97/ViewBox-privado \
-            --title "ViewBox ${version} (${GITHUB_RUN_NUMBER})" \
-            --notes "IPA sin firmar para SideStore o LiveContainer. Versión ${version}, código ${GITHUB_SHA::7}. Basada en Nuvio $(cat .nuvio-upstream)."
+          gh release create "viewbox-${GITHUB_RUN_NUMBER}" ViewBox-PRIV.ipa --repo iOSbalance97/ViewBox-privado \
+            --title "ViewBox PRIV ${version} (${GITHUB_RUN_NUMBER})" \
+            --notes "Versión PRIV (con tus claves de Trakt y TMDB). IPA sin firmar para SideStore o LiveContainer. Versión ${version}, código ${GITHUB_SHA::7}. Basada en Nuvio $(cat .nuvio-upstream)."
+      - name: Publicar PUBLIC en este repositorio
+        if: env.VARIANTE == 'PUBLIC'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ipa="$(find build/ios-ipa -name '*.ipa' | head -1)"
+          cp "$ipa" ViewBox-PUBLIC.ipa
+          version="$(grep '^MARKETING_VERSION=' iosApp/Configuration/Version.xcconfig | cut -d= -f2)"
+          gh release create "viewbox-public-${GITHUB_RUN_NUMBER}" ViewBox-PUBLIC.ipa --repo "${GITHUB_REPOSITORY}" \
+            --title "ViewBox PUBLIC ${version}" \
+            --notes "Versión PUBLIC: sin ninguna clave dentro. Al empezar, pega un código de configuración o pon tus claves de TMDB y de Trakt en Ajustes. IPA sin firmar para SideStore o LiveContainer. Código ${GITHUB_SHA::7}."

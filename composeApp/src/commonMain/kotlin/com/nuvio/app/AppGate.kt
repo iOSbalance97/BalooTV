@@ -57,6 +57,7 @@ import kotlinx.coroutines.launch
 private enum class AppGateScreen {
     Loading,
     Auth,
+    Bienvenida,
     ProfileSelection,
     ProfileEdit,
     Main,
@@ -381,6 +382,11 @@ internal fun AppGate(
         profileSelectionLoading = false
         profileSelectionTransitionActive = false
         if (profiles.isEmpty()) {
+            // ViewBox: la primera vez, antes de crear el perfil, se ofrece pegar la configuración de otro aparato.
+            if (!com.nuvio.app.features.addons.ViewBoxBienvenida.hecha()) {
+                gateScreen = AppGateScreen.Bienvenida.name
+                return
+            }
             autoSkipProfileSelection = true
             gateScreen = AppGateScreen.ProfileSelection.name
             return
@@ -477,10 +483,13 @@ internal fun AppGate(
                 if (allowCachedProfileAccess) {
                     enterProfileGate(cachedProfiles, syncOnEnter = false)
                 } else {
+                    // ViewBox: sin cuenta de Nuvio. Se entra como usuario del aparato (sin servidor) y se pasa a los
+                    // perfiles; la pantalla de iniciar sesión de Nuvio ya no aparece.
                     ProfileRepository.clearInMemory()
                     profileSelectionLoading = false
                     profileSelectionTransitionActive = false
-                    gateScreen = AppGateScreen.Auth.name
+                    gateScreen = AppGateScreen.Loading.name
+                    AuthRepository.signInAnonymously()
                 }
             }
             is AuthState.Authenticated -> {
@@ -589,6 +598,18 @@ internal fun AppGate(
                             .fillMaxSize()
                             .background(MaterialTheme.nuvio.colors.background)
                             .padding(LocalVerticalBarPadding.current),
+                    )
+                }
+                AppGateScreen.Bienvenida.name -> {
+                    com.nuvio.app.features.addons.ViewBoxBienvenidaScreen(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.nuvio.colors.background)
+                            .padding(LocalVerticalBarPadding.current),
+                        onTerminar = {
+                            com.nuvio.app.features.addons.ViewBoxBienvenida.marcarHecha()
+                            gateScope.launch { enterProfileGate(ProfileRepository.state.value.profiles, syncOnEnter = false) }
+                        },
                     )
                 }
                 AppGateScreen.ProfileSelection.name -> {

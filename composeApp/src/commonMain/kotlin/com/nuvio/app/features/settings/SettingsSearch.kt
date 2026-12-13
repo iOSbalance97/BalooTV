@@ -213,13 +213,6 @@ internal fun settingsSearchEntries(
         )
     }
     addPage(
-        page = SettingsPage.Account,
-        key = "account",
-        title = accountPage,
-        description = stringResource(Res.string.compose_settings_root_account_description),
-        category = accountCategory,
-    )
-    addPage(
         page = SettingsPage.TraktAuthentication,
         key = "tracking",
         title = trackingPage,
@@ -408,33 +401,6 @@ internal fun settingsSearchEntries(
         )
     }
 
-    addRow(
-        page = SettingsPage.Account,
-        key = "account-status",
-        title = stringResource(Res.string.settings_account_status),
-        pageLabel = accountPage,
-        section = accountPage,
-        category = accountCategory,
-    )
-    addRow(
-        page = SettingsPage.Account,
-        key = "account-sign-out",
-        title = stringResource(Res.string.settings_account_sign_out),
-        pageLabel = accountPage,
-        section = accountPage,
-        category = accountCategory,
-    )
-    if (accountDeletionEnabled) {
-        addRow(
-            page = SettingsPage.Account,
-            key = "account-delete",
-            title = stringResource(Res.string.settings_account_delete_account),
-            description = stringResource(Res.string.settings_account_delete_account_description),
-            pageLabel = accountPage,
-            section = accountPage,
-            category = accountCategory,
-        )
-    }
 
     addRow(
         page = SettingsPage.Appearance,
