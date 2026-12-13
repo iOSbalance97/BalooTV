@@ -1,5 +1,6 @@
 package com.nuvio.app.features.addons
 
+import com.nuvio.app.core.storage.AppFileCache
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
@@ -66,10 +67,14 @@ internal fun shouldPushAddonsToServer(authState: AuthState): Boolean =
  * Torrentio usa la cuenta de TorBox o Premiumize de Ajustes → Debrid; PeLis y AnimeSub+ se configuran una vez desde su
  * web (botón «Configurar») y la versión con la clave ocupa el sitio de la vacía.
  */
+/** AIOStreams en la instancia gratuita de ElfHosted, sin configurar: «Configurar» abre su web y cada uno pone su cuenta. */
+internal const val VIEWBOX_AIOSTREAMS = "https://aiostreams.elfhosted.com/stremio/manifest.json"
+
 internal val VIEWBOX_DEFAULT_ADDONS = listOf(
     "https://catalog.nuvio.tv/manifest.json",
     "https://pelis-addon.com/manifest.json",
     "https://torrentio.strem.fun/manifest.json",
+    VIEWBOX_AIOSTREAMS,
     "https://animesub.duckdns.org/manifest.json",
     "https://opensubtitles-v3.strem.io/manifest.json",
 )
@@ -99,6 +104,7 @@ object AddonRepository {
                 // ViewBox: en una instalación nueva vienen de serie el catálogo de Nuvio y OpenSubtitles.
                 VIEWBOX_DEFAULT_ADDONS.also { AddonStorage.saveInstalledAddonUrls(currentProfileId, it) }
             }
+            .let(::conAIOStreams)
         val enabledByUrl = loadLocalEnabledStates()
         log.d { "initialize() — local addon count: ${storedUrls.size}" }
         InAppLogger.info("Addons/Repository", "initialize profile=$currentProfileId localAddons=${storedUrls.size}")
@@ -336,6 +342,20 @@ object AddonRepository {
             return AddAddonResult.TrackingConsentRequired(manifest)
         }
         return installManifest(manifestUrl, manifest)
+    }
+
+    /**
+     * ViewBox: los perfiles creados antes de que AIOStreams viniera de serie lo reciben una vez (sin configurar), salvo que
+     * ya tengan uno. Si después lo quitan, no vuelve.
+     */
+    private fun conAIOStreams(urls: List<String>): List<String> {
+        val marca = "viewbox/aiostreams_perfil_$currentProfileId.txt"
+        if (runCatching { AppFileCache.read(marca) }.getOrNull() != null) return urls
+        runCatching { AppFileCache.write(marca, "1") }
+        if (urls.any { it.contains("aiostreams", ignoreCase = true) }) return urls
+        val conEl = urls + VIEWBOX_AIOSTREAMS
+        AddonStorage.saveInstalledAddonUrls(currentProfileId, conEl)
+        return conEl
     }
 
     private fun installManifest(manifestUrl: String, manifest: AddonManifest): AddAddonResult {
