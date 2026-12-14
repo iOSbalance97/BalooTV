@@ -585,6 +585,9 @@ kotlin {
             }
         }
         commonMain.dependencies {
+            // ViewBox «Ver juntos»: el aparato que crea la sesión hace de servidor por la wifi de casa.
+            implementation("io.ktor:ktor-server-core:${libs.versions.ktor.get()}")
+            implementation("io.ktor:ktor-server-cio:${libs.versions.ktor.get()}")
             implementation("io.coil-kt.coil3:coil-compose:${libs.versions.coil.get()}") {
                 exclude(group = "org.jetbrains.skiko", module = "skiko")
             }

@@ -82,6 +82,10 @@ internal fun parseAppDeepLink(url: String): AppDeepLink? {
     if (scheme == "https") {
         return if (host == "nuvio.tv" && pathSegments.firstOrNull() == "party") partyDeepLink(pathSegments.getOrNull(1)) else null
     }
+    // ViewBox «Ver juntos»: el QR de otro aparato de casa (viewbox://juntos?h=ip:puerto&c=CÓDIGO).
+    if (scheme == "viewbox" && host == "juntos") {
+        return partyDeepLink(com.nuvio.app.features.party.JuntosRed.leerInvitacion(url))
+    }
     if (scheme != "nuvio") return null
 
     return when (host) {
