@@ -214,7 +214,17 @@ jobs:
           set -o pipefail
           source ../scripts/viewbox-version.sh
           # El código de versión sigue subiendo respecto al del repositorio antiguo de la tele.
-          ./gradlew :app:assembleFullRelease -Pviewbox.versionName="$VERSION" -Pviewbox.versionCode="$((1000 + GITHUB_RUN_NUMBER))" --stacktrace 2>&1 | tee compilacion.log
+          # Maven Central a veces responde «demasiadas peticiones» (429) cuando compilan varias apps a la vez:
+          # se reintenta hasta tres veces.
+          for intento in 1 2 3; do
+            if ./gradlew :app:assembleFullRelease -Pviewbox.versionName="$VERSION" -Pviewbox.versionCode="$((1000 + GITHUB_RUN_NUMBER))" --stacktrace 2>&1 | tee compilacion.log; then
+              exit 0
+            fi
+            grep -q "status code 429\|Could not GET\|Could not resolve" compilacion.log || exit 1
+            echo "Fallo de descarga; reintento en $((intento * 60)) s"
+            sleep $((intento * 60))
+          done
+          exit 1
       - name: Errores
         if: failure()
         run: |
