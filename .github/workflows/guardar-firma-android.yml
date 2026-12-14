@@ -1,0 +1,32 @@
+name: Guardar la firma del móvil en ViewBox-privado
+on:
+  workflow_dispatch:
+# Copia la firma del APK de los móviles Android (que solo está en la caché de Actions) al repositorio privado,
+# para que no se pierda si la caché caduca y los móviles sigan actualizándose encima.
+permissions:
+  contents: read
+jobs:
+  guardar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Recuperar la firma de la caché
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.viewbox-firma
+          key: viewbox-android-firma-v1
+          fail-on-cache-miss: true
+      - name: Copiarla al repositorio privado
+        env:
+          GH_TOKEN: ${{ secrets.VIEWBOX_PRIVADO_TOKEN }}
+        run: |
+          set -euo pipefail
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/iOSbalance97/ViewBox-privado.git" privado
+          cd privado
+          mkdir -p firmas/android
+          cp ~/.viewbox-firma/viewbox.jks ~/.viewbox-firma/clave firmas/android/
+          git config user.name ViewBox
+          git config user.email viewbox@users.noreply.github.com
+          git add firmas/android
+          git commit -m "Firma del APK de los móviles Android" || echo "Sin cambios"
+          git push origin HEAD
+          echo "Firma del móvil guardada."
