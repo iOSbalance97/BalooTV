@@ -1,0 +1,27 @@
+# ViewBox: la versión común de las tres apps y adónde se publica. Se carga con «source» desde cualquier carpeta.
+raiz="$(git rev-parse --show-toplevel)"
+VERSION="$(grep '^MARKETING_VERSION=' "$raiz/iosApp/Configuration/Version.xcconfig" | cut -d= -f2)"
+if [ "${VARIANTE:-PRIV}" = "PUBLIC" ]; then
+  REPO_DESTINO="${GITHUB_REPOSITORY}"
+  ETIQUETA="viewbox-public-${VERSION}-${GITHUB_RUN_NUMBER}"
+  TITULO="ViewBox ${VERSION} (PUBLIC)"
+  NOTAS="ViewBox ${VERSION} para iPhone, móviles Android y teles Android. Sin ninguna clave dentro: al empezar, pega un código de configuración o pon tus claves de TMDB y Trakt en Ajustes.
+
+- **iPhone y iPad:** ViewBox-PUBLIC-iPhone.ipa (SideStore o LiveContainer).
+- **Móvil Android:** ViewBox-PUBLIC-Android.apk (casi todos); ViewBox-PUBLIC-Android-32bits.apk solo si el otro no se instala.
+- **Tele Android / Google TV:** ViewBox-PUBLIC-TV.apk
+
+Los archivos van apareciendo según terminan: el del iPhone es el último (unas dos horas)."
+else
+  REPO_DESTINO="iOSbalance97/ViewBox-privado"
+  ETIQUETA="viewbox-${VERSION}-${GITHUB_RUN_NUMBER}"
+  TITULO="ViewBox ${VERSION} PRIV (${GITHUB_RUN_NUMBER})"
+  NOTAS="ViewBox ${VERSION} PRIV, con tus claves de Trakt y TMDB. Código ${GITHUB_SHA::7}.
+
+- **iPhone y iPad:** ViewBox-PRIV-iPhone.ipa
+- **Móvil Android:** ViewBox-PRIV-Android.apk (o -32bits si el otro no se instala)
+- **Tele Android / Google TV:** ViewBox-PRIV-TV.apk
+
+Los archivos van apareciendo según terminan: el del iPhone es el último (unas dos horas)."
+fi
+export VERSION REPO_DESTINO ETIQUETA TITULO NOTAS

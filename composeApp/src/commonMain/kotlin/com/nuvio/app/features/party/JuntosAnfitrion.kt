@@ -342,12 +342,15 @@ internal object JuntosProtocolo {
     fun paginaUnirse(base: String, codigo: String, titulo: String): String {
         val enlace = enlaceApp(base, codigo)
         val t = titulo.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        val cod = formatPartyCode(codigo)
         return """<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ver juntos · ViewBox</title><style>body{font-family:-apple-system,system-ui,sans-serif;background:#141b26;color:#fff;text-align:center;padding:40px 20px}
 a{display:inline-block;margin-top:24px;padding:16px 28px;border-radius:14px;background:#3b82f6;color:#fff;text-decoration:none;font-size:18px;font-weight:600}
-p{color:#b8c2d0}</style></head><body><h1>Ver juntos</h1><p>$t</p><a href="$enlace">Abrir en ViewBox</a>
-<p>Si no se abre, instala ViewBox en este aparato y vuelve a escanear el código.</p>
-<script>setTimeout(function(){location.href="$enlace"},300)</script></body></html>"""
+p{color:#b8c2d0}.c{font-size:40px;letter-spacing:6px;font-weight:700;color:#fff;margin:18px 0}</style></head><body><h1>Ver juntos</h1><p>$t</p>
+<a href="$enlace">Abrir en ViewBox</a>
+<p>Código de la sesión:</p><div class="c">$cod</div>
+<p>¿Tienes ViewBox dentro de LiveContainer, o no se abre? Abre ViewBox, ve a Ajustes › Ver juntos y elige la sesión de la lista «En casa» (o escribe el código). Tenéis que estar en la misma wifi.</p>
+</body></html>"""
     }
 
     /** viewbox://juntos?h=192.168.1.20:8095&c=ABC123 */

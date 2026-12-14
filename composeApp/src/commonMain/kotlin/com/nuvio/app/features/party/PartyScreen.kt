@@ -278,6 +278,18 @@ private fun JoinContent(
     var preview by remember { mutableStateOf<PartyPreview?>(null) }
     var previewing by remember { mutableStateOf(false) }
     var previewJob by remember { mutableStateOf<Job?>(null) }
+    // ViewBox: las sesiones abiertas en otros aparatos de casa. Así se entra sin el QR, que en LiveContainer
+    // no puede abrir la app.
+    var enCasa by remember { mutableStateOf<List<JuntosSesionEncontrada>>(emptyList()) }
+    var buscando by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            buscando = true
+            enCasa = runCatching { JuntosRed.buscar() }.getOrDefault(emptyList())
+            buscando = false
+            delay(10_000)
+        }
+    }
     val blockedError = when {
         !available -> PartyError.Unavailable
         !PartyRepository.canUse -> PartyError.SignInRequired
@@ -451,7 +463,42 @@ private fun JoinContent(
                 .fillMaxWidth()
                 .height(52.dp),
         )
-        ExperimentalNote(textAlign = TextAlign.Center)
+        if (preview == null && !state.busy) {
+            if (enCasa.isEmpty()) {
+                Text(
+                    text = if (buscando) "Buscando sesiones en casa…" else
+                        "No hay ninguna sesión abierta en casa. Créala en otro aparato con «Ver juntos» o escribe su código.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.colors.textMuted,
+                    textAlign = TextAlign.Center,
+                )
+            } else {
+                Text(
+                    text = "En casa",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = tokens.colors.textSecondary,
+                )
+                enCasa.take(3).forEach { sesion ->
+                    DialogButton(
+                        text = listOf(sesion.titulo.ifBlank { "Ver juntos" }, sesion.anfitrion)
+                            .filter { it.isNotBlank() }.joinToString(" · "),
+                        onClick = {
+                            if (state.busy) return@DialogButton
+                            code = sesion.codigo
+                            error = null
+                            preview = null
+                            previewJob?.cancel()
+                            previewing = false
+                            lookUp(sesion.codigo)
+                        },
+                        style = DialogButtonStyle.Secondary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                    )
+                }
+            }
+        }
         AnimatedVisibility(
             visible = preview == null,
             enter = fadeIn(tween(180)),

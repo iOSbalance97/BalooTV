@@ -135,28 +135,99 @@ jobs:
           cp "$v32" "ViewBox-${VARIANTE}-Android-32bits.apk"
           ls -lh ViewBox-*.apk
           "$ANDROID_HOME"/build-tools/*/aapt dump badging "ViewBox-${VARIANTE}-Android.apk" 2>/dev/null | grep -E "^package|application-label:" | head -3 || true
-      - name: Publicar PRIV en el repositorio privado
-        if: env.VARIANTE == 'PRIV'
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ env.VARIANTE == 'PRIV' && secrets.VIEWBOX_PRIVADO_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          source scripts/viewbox-version.sh
+          scripts/viewbox-publicar.sh "$REPO_DESTINO" "$ETIQUETA" "$TITULO" "$NOTAS" \
+            "ViewBox-${VARIANTE}-Android.apk" "ViewBox-${VARIANTE}-Android-32bits.apk"
+
+  # ViewBox TV (Android TV y Google TV): el código está en tv/ y se compila aparte, en paralelo.
+  tele:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: tv
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      # La firma del APK de la tele está en el repositorio privado: así cada versión se instala encima.
+      - name: Firma
         env:
           GH_TOKEN: ${{ secrets.VIEWBOX_PRIVADO_TOKEN }}
         run: |
           set -euo pipefail
-          version="$(grep '^MARKETING_VERSION=' iosApp/Configuration/Version.xcconfig | cut -d= -f2)"
-          gh release create "android-${GITHUB_RUN_NUMBER}" ViewBox-PRIV-Android.apk ViewBox-PRIV-Android-32bits.apk \
-            --repo iOSbalance97/ViewBox-privado \
-            --title "ViewBox PRIV Android ${version} (${GITHUB_RUN_NUMBER})" \
-            --notes "Versión PRIV para móviles Android (con tus claves de Trakt y TMDB). «ViewBox-PRIV-Android.apk» sirve para casi todos los móviles; «-32bits» solo para los más básicos si el otro no se instala. Versión ${version}, código ${GITHUB_SHA::7}."
-      - name: Publicar PUBLIC en este repositorio
-        if: env.VARIANTE == 'PUBLIC'
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::Falta el secreto VIEWBOX_PRIVADO_TOKEN: sin él no se puede firmar el APK de la tele."
+            exit 1
+          fi
+          mkdir -p ~/.viewbox-firma
+          gh api repos/iOSbalance97/ViewBox-privado/contents/firmas/tv/viewbox.jks --jq .content | base64 -d > ~/.viewbox-firma/viewbox.jks
+          gh api repos/iOSbalance97/ViewBox-privado/contents/firmas/tv/clave --jq .content | base64 -d > ~/.viewbox-firma/clave
+          test -s ~/.viewbox-firma/viewbox.jks && echo "Firma de la tele: sí"
+      - name: Ajustes de ViewBox TV
         env:
-          GH_TOKEN: ${{ github.token }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
+        run: |
+          echo "Versión: ${VARIANTE}"
+          if [ "${VARIANTE}" = "PUBLIC" ]; then
+            TMDB_API_KEY=""; TRAKT_CLIENT_ID=""; TRAKT_CLIENT_SECRET=""
+          fi
+          clave=$(tr -d '\n' < ~/.viewbox-firma/clave)
+          {
+            echo "NUVIO_RELEASE_STORE_FILE=$HOME/.viewbox-firma/viewbox.jks"
+            echo "NUVIO_RELEASE_KEY_ALIAS=viewbox"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=${clave}"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=${clave}"
+            echo "TMDB_API_KEY=${TMDB_API_KEY}"
+            echo "TRAKT_CLIENT_ID=${TRAKT_CLIENT_ID}"
+            echo "TRAKT_CLIENT_SECRET=${TRAKT_CLIENT_SECRET}"
+            echo "DOVI_NATIVE_ENABLED=true"
+            echo "DOVI_EXTRACTOR_HOOK_READY=true"
+            echo "DOVI_ENABLE_REAL_LINK=true"
+            echo "DOVI_LIBDOVI_PREBUILT_ROOT=DV7/libdovi"
+          } > local.properties
+          [ -n "${TMDB_API_KEY}" ] && echo "Clave de TMDB: sí" || echo "Clave de TMDB: no"
+          [ -n "${TRAKT_CLIENT_ID}" ] && echo "Clave de Trakt: sí" || echo "Clave de Trakt: no"
+          touch local.dev.properties
+          mkdir -p ~/.gradle
+          {
+            echo "org.gradle.jvmargs=-Xmx6g -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=1g"
+            echo "kotlin.daemon.jvmargs=-Xmx4g"
+            echo "org.gradle.caching=false"
+          } >> ~/.gradle/gradle.properties
+      - name: Módulos de Usenet
+        run: python3 native/usenet/scripts/fetch_prebuilts.py
+      - name: Compilar el APK de la tele
+        run: |
+          set -o pipefail
+          source ../scripts/viewbox-version.sh
+          # El código de versión sigue subiendo respecto al del repositorio antiguo de la tele.
+          ./gradlew :app:assembleFullRelease -Pviewbox.versionName="$VERSION" -Pviewbox.versionCode="$((1000 + GITHUB_RUN_NUMBER))" --stacktrace 2>&1 | tee compilacion.log
+      - name: Errores
+        if: failure()
+        run: |
+          { echo '## Errores de la tele'; echo '```'; grep -E '^e: |What went wrong' -A2 compilacion.log | sort -u | head -80; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ env.VARIANTE == 'PRIV' && secrets.VIEWBOX_PRIVADO_TOKEN || github.token }}
         run: |
           set -euo pipefail
-          version="$(grep '^MARKETING_VERSION=' iosApp/Configuration/Version.xcconfig | cut -d= -f2)"
-          gh release create "android-public-${GITHUB_RUN_NUMBER}" ViewBox-PUBLIC-Android.apk ViewBox-PUBLIC-Android-32bits.apk \
-            --repo "${GITHUB_REPOSITORY}" \
-            --title "ViewBox PUBLIC Android ${version}" \
-            --notes "Versión PUBLIC para móviles Android: sin ninguna clave dentro. Al empezar, pega un código de configuración o pon tus claves en Ajustes. «-32bits» solo para móviles muy básicos. Código ${GITHUB_SHA::7}."
+          cp app/build/outputs/apk/full/release/app-full-universal-release.apk "ViewBox-${VARIANTE}-TV.apk"
+          ls -lh "ViewBox-${VARIANTE}-TV.apk"
+          source ../scripts/viewbox-version.sh
+          ../scripts/viewbox-publicar.sh "$REPO_DESTINO" "$ETIQUETA" "$TITULO" "$NOTAS" "ViewBox-${VARIANTE}-TV.apk"
 
   ipa:
     permissions:
@@ -232,32 +303,13 @@ jobs:
         run: |
           grep -E '(^e: |error:)' compilacion.log | sort -u | head -60
           { echo '## Errores'; echo '```'; grep -E '(^e: |error:)' compilacion.log | sort -u | head -80; echo '```'; tail -40 compilacion.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - name: Publicar PRIV en el repositorio privado
-        if: env.VARIANTE == 'PRIV'
+      - name: Publicar
         env:
-          GH_TOKEN: ${{ secrets.VIEWBOX_PRIVADO_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${GH_TOKEN}" ]; then
-            echo "::error::Falta el secreto VIEWBOX_PRIVADO_TOKEN: la IPA no se publica en ningún sitio."
-            exit 1
-          fi
-          ipa="$(find build/ios-ipa -name '*.ipa' | head -1)"
-          cp "$ipa" ViewBox-PRIV.ipa
-          ls -lh ViewBox-PRIV.ipa
-          version="$(grep '^MARKETING_VERSION=' iosApp/Configuration/Version.xcconfig | cut -d= -f2)"
-          gh release create "viewbox-${GITHUB_RUN_NUMBER}" ViewBox-PRIV.ipa --repo iOSbalance97/ViewBox-privado \
-            --title "ViewBox PRIV ${version} (${GITHUB_RUN_NUMBER})" \
-            --notes "Versión PRIV (con tus claves de Trakt y TMDB). IPA sin firmar para SideStore o LiveContainer. Versión ${version}, código ${GITHUB_SHA::7}. Basada en Nuvio $(cat .nuvio-upstream)."
-      - name: Publicar PUBLIC en este repositorio
-        if: env.VARIANTE == 'PUBLIC'
-        env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ env.VARIANTE == 'PRIV' && secrets.VIEWBOX_PRIVADO_TOKEN || github.token }}
         run: |
           set -euo pipefail
           ipa="$(find build/ios-ipa -name '*.ipa' | head -1)"
-          cp "$ipa" ViewBox-PUBLIC.ipa
-          version="$(grep '^MARKETING_VERSION=' iosApp/Configuration/Version.xcconfig | cut -d= -f2)"
-          gh release create "viewbox-public-${GITHUB_RUN_NUMBER}" ViewBox-PUBLIC.ipa --repo "${GITHUB_REPOSITORY}" \
-            --title "ViewBox PUBLIC ${version}" \
-            --notes "Versión PUBLIC: sin ninguna clave dentro. Al empezar, pega un código de configuración o pon tus claves de TMDB y de Trakt en Ajustes. IPA sin firmar para SideStore o LiveContainer. Código ${GITHUB_SHA::7}."
+          cp "$ipa" "ViewBox-${VARIANTE}-iPhone.ipa"
+          ls -lh "ViewBox-${VARIANTE}-iPhone.ipa"
+          source scripts/viewbox-version.sh
+          scripts/viewbox-publicar.sh "$REPO_DESTINO" "$ETIQUETA" "$TITULO" "$NOTAS" "ViewBox-${VARIANTE}-iPhone.ipa"
