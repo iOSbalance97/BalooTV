@@ -71,22 +71,20 @@ jobs:
           rustup target add aarch64-linux-android armv7-linux-androideabi
           cargo install cargo-ndk --locked
           rustc --version
-      # La firma del APK: se crea una vez y se guarda en la caché de Actions (nunca en el repo), para que
-      # cada versión nueva se instale encima de la anterior.
+      # La firma del APK de los móviles está en el repositorio privado: así cada versión se instala encima.
       - name: Firma
-        uses: actions/cache@v4
-        with:
-          path: ~/.viewbox-firma
-          key: viewbox-android-firma-v1
-      - name: Crear la firma si no existe
+        env:
+          GH_TOKEN: ${{ secrets.VIEWBOX_PRIVADO_TOKEN }}
         run: |
-          mkdir -p ~/.viewbox-firma
-          if [ ! -f ~/.viewbox-firma/viewbox.jks ]; then
-            clave=$(openssl rand -hex 16)
-            keytool -genkeypair -keystore ~/.viewbox-firma/viewbox.jks -storepass "$clave" -keypass "$clave" \
-              -alias viewbox -dname "CN=ViewBox,C=ES" -keyalg RSA -keysize 2048 -validity 20000
-            echo "$clave" > ~/.viewbox-firma/clave
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::Falta el secreto VIEWBOX_PRIVADO_TOKEN: sin él no se puede firmar el APK del móvil."
+            exit 1
           fi
+          mkdir -p ~/.viewbox-firma
+          gh api repos/iOSbalance97/ViewBox-privado/contents/firmas/android/viewbox.jks --jq .content | base64 -d > ~/.viewbox-firma/viewbox.jks
+          gh api repos/iOSbalance97/ViewBox-privado/contents/firmas/android/clave --jq .content | base64 -d > ~/.viewbox-firma/clave
+          test -s ~/.viewbox-firma/viewbox.jks && echo "Firma del móvil: sí"
       - name: Ajustes de ViewBox
         env:
           TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
@@ -97,7 +95,7 @@ jobs:
             TRAKT_CLIENT_ID=""
             TMDB_API_KEY=""
           fi
-          clave=$(cat ~/.viewbox-firma/clave)
+          clave=$(tr -d '\n' < ~/.viewbox-firma/clave)
           {
             echo "NUVIO_ANDROID_DISTRIBUTION=full"
             echo "NUVIO_RELEASE_STORE_FILE=$HOME/.viewbox-firma/viewbox.jks"
