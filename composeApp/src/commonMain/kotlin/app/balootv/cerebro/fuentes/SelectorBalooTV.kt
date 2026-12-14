@@ -192,11 +192,12 @@ object SelectorBalooTV {
         return analisis
     }
 
-    /** Cuántos límites del aparato pasa [x]: resolución, Dolby Vision y, con [red], bitrate. 0, si lo aguanta todo. */
+    /** Cuántos límites del aparato pasa [x]: resolución, Dolby Vision, HEVC y, con [red], bitrate. 0, si lo aguanta todo. */
     private fun excesos(x: Puntuado, p: Peticion, pref: Preferencias, red: Boolean = true): Int =
         listOf(
             (x.calidad.alto ?: 0) > pref.altoMaximo,
             !pref.dolbyVision && x.calidad.hdr == Hdr.DV,
+            !pref.hevc && x.calidad.codec == "HEVC",
             red && (mbps(x, p)?.let { it > pref.mbpsMaximo } ?: false),
         ).count { it }
 

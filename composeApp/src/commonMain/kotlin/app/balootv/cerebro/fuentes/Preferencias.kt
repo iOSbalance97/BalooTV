@@ -12,6 +12,8 @@ data class Preferencias(
      */
     val altoMaximo: Int = 2160,
     val dolbyVision: Boolean = true,
+    /** Si decodifica HEVC (x265) por hardware; si no, un enlace HEVC cuenta como uno que el aparato no aguanta. */
+    val hevc: Boolean = true,
     /** Techo de bitrate medio (tamaño ÷ duración) para el Wi-Fi de la tele; por encima no se elige solo. */
     val mbpsMaximo: Double = 60.0,
     /** Sitios de confianza, en minúsculas; null: los de [Origenes.actual]. */

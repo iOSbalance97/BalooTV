@@ -77,6 +77,18 @@
                     android:host="auth"
                     android:path="/trakt" />
             </intent-filter>
+            <!-- ViewBox: la vuelta de Trakt, igual que en el iPhone (viewbox://auth/trakt). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="viewbox"
+                    android:host="auth"
+                    android:path="/trakt" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 

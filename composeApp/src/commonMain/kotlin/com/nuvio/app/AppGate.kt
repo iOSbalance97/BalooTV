@@ -124,6 +124,8 @@ internal fun AppGate(
         if (!ownsAppRuntime) return@LaunchedEffect
         InAppLogger.info("App", "Application started")
         AuthRepository.initialize()
+        // ViewBox: en un móvil Android, la primera vez se aplica la configuración recomendada para él.
+        runCatching { com.nuvio.app.features.castellano.ViewBoxAparato.aplicarLaPrimeraVez() }
     }
 
     LaunchedEffect(Unit) {

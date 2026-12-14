@@ -315,12 +315,17 @@ internal fun PlaybackStreamSettings(
             onDismissRequest = { mostrarNivelCalidad = false },
             title = "Calidad en castellano",
             message = "Cuánto puede pesar lo que se elige solo. Lo recomendado en este aparato: " +
-                com.nuvio.app.features.castellano.CastellanoCalidad.predeterminado().titulo + ".",
+                com.nuvio.app.features.castellano.CastellanoCalidad.predeterminado().titulo + "." +
+                (com.nuvio.app.features.castellano.ViewBoxAparato.recomendacion?.let { "\n\n" + com.nuvio.app.features.castellano.ViewBoxAparato.describir(it) } ?: ""),
         ) {
             androidx.compose.foundation.layout.Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
             ) {
+                // Solo en los móviles Android: vuelve a aplicar lo recomendado (calidad y escalador de anime).
+                if (com.nuvio.app.features.castellano.ViewBoxAparato.recomendacion != null) {
+                    com.nuvio.app.features.castellano.DialogoRecomendar(onAplicada = { mostrarNivelCalidad = false })
+                }
                 com.nuvio.app.features.castellano.NivelCalidad.entries.forEach { nivel ->
                     com.nuvio.app.core.ui.DialogOption(
                         text = nivel.titulo,

@@ -31,6 +31,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         DnsPlatform.initialize(this)
+        com.nuvio.app.features.castellano.ViewBoxAparatoAndroid.iniciar(this)
     }
 
     override fun newImageLoader(context: android.content.Context): ImageLoader {

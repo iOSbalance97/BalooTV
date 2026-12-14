@@ -33,6 +33,10 @@ import com.nuvio.app.core.ui.themePalette
 import com.nuvio.app.features.profiles.ProfileRepository
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -57,7 +61,29 @@ internal fun LazyListScope.settingsRootContent(
                 when (group) {
                     SettingsCategory.You -> {
                         // ViewBox: sin cuenta de Nuvio. En su lugar, pasar la configuración a otro aparato.
-                        com.nuvio.app.features.addons.ViewBoxTraspasoCard()
+                        // Plegado como las demás opciones: solo se abre al pulsarlo.
+                        var traspasoAbierto by androidx.compose.runtime.saveable.rememberSaveable {
+                            androidx.compose.runtime.mutableStateOf(false)
+                        }
+                        SettingsNavigationRow(
+                            title = "Pasar a otro aparato",
+                            description = "Copiar o pegar perfiles, fuentes, claves y ajustes",
+                            icon = Icons.Rounded.SwapHoriz,
+                            isTablet = isTablet,
+                            trailingContent = {
+                                Icon(
+                                    imageVector = if (traspasoAbierto) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = if (traspasoAbierto) "Cerrar" else "Abrir",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            onClick = { traspasoAbierto = !traspasoAbierto },
+                        )
+                        androidx.compose.animation.AnimatedVisibility(visible = traspasoAbierto) {
+                            Box(modifier = Modifier.padding(horizontal = if (isTablet) 12.dp else 8.dp).padding(bottom = 8.dp)) {
+                                com.nuvio.app.features.addons.ViewBoxTraspasoCard()
+                            }
+                        }
                         if (onWatchPartyClick != null) {
                             SettingsGroupDivider(isTablet = isTablet)
                             SettingsNavigationRow(

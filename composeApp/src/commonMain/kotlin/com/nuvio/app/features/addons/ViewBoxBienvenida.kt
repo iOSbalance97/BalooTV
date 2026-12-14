@@ -80,13 +80,25 @@ fun ViewBoxBienvenidaScreen(
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = "¿Ya tienes ViewBox configurado en otro aparato? En él, ve a Ajustes y pulsa «Copiar mi configuración». " +
+            text = "¿Ya tienes ViewBox configurado en otro aparato? En él, ve a Ajustes › Pasar a otro aparato y pulsa «Copiar mi configuración». " +
                 "Luego vuelve aquí y pulsa «Pegar»: se crean tus perfiles con sus fuentes, claves y ajustes.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 460.dp),
         )
+        // En un móvil Android: lo que se ha detectado y la calidad que se ha puesto (se cambia en Ajustes › Reproducción).
+        com.nuvio.app.features.castellano.ViewBoxAparato.recomendacion?.let { r ->
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Este móvil: " + com.nuvio.app.features.castellano.ViewBoxAparato.describir(r) +
+                    " Puedes cambiarlo en Ajustes › Reproducción.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 460.dp),
+            )
+        }
         Spacer(modifier = Modifier.height(28.dp))
         Column(modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
             if (!aplicado) {

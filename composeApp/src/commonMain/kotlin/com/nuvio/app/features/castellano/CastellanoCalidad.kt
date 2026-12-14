@@ -25,7 +25,9 @@ object CastellanoCalidad {
     private val _nivel = MutableStateFlow(cargar())
     val nivel: StateFlow<NivelCalidad> = _nivel.asStateFlow()
 
-    fun predeterminado(): NivelCalidad = if (isIos) NivelCalidad.MAXIMA else NivelCalidad.EQUILIBRADA
+    /** En un móvil Android, lo que recomienda [ViewBoxAparato]; si no, máxima en el iPhone y equilibrada en las teles. */
+    fun predeterminado(): NivelCalidad =
+        ViewBoxAparato.recomendacion?.nivel ?: if (isIos) NivelCalidad.MAXIMA else NivelCalidad.EQUILIBRADA
 
     fun cambiar(nuevo: NivelCalidad) {
         _nivel.value = nuevo
@@ -33,10 +35,19 @@ object CastellanoCalidad {
     }
 
     /** Las preferencias del motor para el nivel elegido. */
-    fun preferencias(): Preferencias = when (_nivel.value) {
-        NivelCalidad.MAXIMA -> PREF_MAXIMA
-        NivelCalidad.EQUILIBRADA -> PREF_EQUILIBRADA
-        NivelCalidad.LIGERA -> PREF_LIGERA
+    fun preferencias(): Preferencias {
+        val base = when (_nivel.value) {
+            NivelCalidad.MAXIMA -> PREF_MAXIMA
+            NivelCalidad.EQUILIBRADA -> PREF_EQUILIBRADA
+            NivelCalidad.LIGERA -> PREF_LIGERA
+        }
+        // En un móvil Android, además, lo que de verdad decodifica por hardware.
+        val aparato = ViewBoxAparato.recomendacion ?: return base
+        return base.copy(
+            altoMaximo = minOf(base.altoMaximo, aparato.altoMaximo),
+            dolbyVision = base.dolbyVision && aparato.dolbyVision,
+            hevc = base.hevc && aparato.hevc,
+        )
     }
 
     private val PREF_MAXIMA = Preferencias(mbpsMaximo = 1000.0)
