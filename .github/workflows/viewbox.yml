@@ -62,7 +62,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Más espacio en disco
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/system-images || true
           df -h /
       - name: Rust para Android
         run: |
