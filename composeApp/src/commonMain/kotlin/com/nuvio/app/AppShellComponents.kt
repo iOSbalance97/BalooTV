@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Tv
@@ -160,6 +161,8 @@ internal data class AppTabActions(
     val onContinueWatchingLongPress: ((ContinueWatchingItem) -> Unit)? = null,
     val onLiveTvChannelClick: (LiveTvChannel) -> Unit = {},
     val onLiveTvVodClick: (LiveTvVodPlayback) -> Unit = {},
+    val onPartyWatch: (com.nuvio.app.features.party.PartyMedia) -> Unit = {},
+    val onPartyBack: () -> Unit = {},
     val onSwitchProfile: (() -> Unit)? = null,
     val onEditProfile: (() -> Unit)? = null,
     val onSettingsPageClick: ((pageName: String, title: String) -> Unit)? = null,
@@ -196,6 +199,14 @@ internal fun AppTabHost(
         profileId = state.profileId,
     ) { tab ->
         when (tab) {
+            AppScreenTab.Party -> {
+                com.nuvio.app.features.party.PartyScreen(
+                    initialCode = "",
+                    onBack = actions.onPartyBack,
+                    onWatch = actions.onPartyWatch,
+                )
+            }
+
             AppScreenTab.Home -> {
                 key(state.homeContentGeneration) {
                     val homeDynamicBackground by ThemeSettingsRepository.dynamicArtworkBackgroundEnabled.collectAsStateWithLifecycle()
@@ -317,15 +328,15 @@ internal fun TabletFloatingTopBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TabletTopPillItem(
-                    label = stringResource(Res.string.compose_nav_home),
-                    selected = selectedTab == AppScreenTab.Home,
-                    onClick = { onTabSelected(AppScreenTab.Home) },
+                    label = "Ver juntos",
+                    selected = selectedTab == AppScreenTab.Party,
+                    onClick = { onTabSelected(AppScreenTab.Party) },
                     icon = {
                         Icon(
-                            imageVector = Icons.Filled.Home,
-                            contentDescription = stringResource(Res.string.compose_nav_home),
+                            imageVector = Icons.Filled.Groups,
+                            contentDescription = "Ver juntos",
                             modifier = Modifier.size(NuvioTokens.Space.s18),
-                            tint = if (selectedTab == AppScreenTab.Home) {
+                            tint = if (selectedTab == AppScreenTab.Party) {
                                 tokens.colors.textPrimary
                             } else {
                                 tokens.colors.textMuted
@@ -343,6 +354,23 @@ internal fun TabletFloatingTopBar(
                             contentDescription = stringResource(Res.string.compose_nav_search),
                             modifier = Modifier.size(NuvioTokens.Space.s18),
                             tint = if (selectedTab == AppScreenTab.Search) {
+                                tokens.colors.textPrimary
+                            } else {
+                                tokens.colors.textMuted
+                            },
+                        )
+                    },
+                )
+                TabletTopPillItem(
+                    label = stringResource(Res.string.compose_nav_home),
+                    selected = selectedTab == AppScreenTab.Home,
+                    onClick = { onTabSelected(AppScreenTab.Home) },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Filled.Home,
+                            contentDescription = stringResource(Res.string.compose_nav_home),
+                            modifier = Modifier.size(NuvioTokens.Space.s18),
+                            tint = if (selectedTab == AppScreenTab.Home) {
                                 tokens.colors.textPrimary
                             } else {
                                 tokens.colors.textMuted
@@ -406,7 +434,7 @@ internal fun TabletFloatingTopBar(
                             onAddProfileRequested = onAddProfileRequested,
                         )
                         Text(
-                            text = stringResource(Res.string.compose_nav_profile),
+                            text = nombrePerfilEnBarra(),
                             modifier = Modifier.clickable { onTabSelected(AppScreenTab.Settings) },
                             style = MaterialTheme.typography.labelLarge,
                             color = if (selectedTab == AppScreenTab.Settings) {

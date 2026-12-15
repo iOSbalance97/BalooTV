@@ -80,7 +80,7 @@ fun ViewBoxBienvenidaScreen(
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = "¿Ya tienes ViewBox configurado en otro aparato? En él, ve a Ajustes › Pasar a otro aparato y pulsa «Copiar mi configuración». " +
+            text = "¿Ya tienes ViewBox configurado en otro aparato? En él, ve a Ajustes › Configurar otro dispositivo y pulsa «Copiar mi configuración». " +
                 "Luego vuelve aquí y pulsa «Pegar»: se crean tus perfiles con sus fuentes, claves y ajustes.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

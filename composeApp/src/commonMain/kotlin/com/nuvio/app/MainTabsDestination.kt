@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import com.nuvio.app.core.ui.collectMappedAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -254,12 +256,13 @@ internal fun mainFloatingNavigationItems(
     backdrop: Backdrop?,
     defaultIconColorOverride: Color? = null,
 ): List<FloatingNavigationItem> = buildList {
+    // ViewBox: orden de la barra: Ver juntos, Buscar, Inicio, Biblioteca, (TV en directo) y el perfil.
     add(
         FloatingNavigationItem(
-            selected = highlightedTab == AppScreenTab.Home,
-            onClick = { onTabSelected(AppScreenTab.Home) },
-            icon = Icons.Filled.Home,
-            label = stringResource(Res.string.compose_nav_home),
+            selected = highlightedTab == AppScreenTab.Party,
+            onClick = { onTabSelected(AppScreenTab.Party) },
+            icon = Icons.Filled.Groups,
+            label = "Ver juntos",
         ),
     )
     add(
@@ -268,6 +271,14 @@ internal fun mainFloatingNavigationItems(
             onClick = { onTabSelected(AppScreenTab.Search) },
             drawable = Res.drawable.sidebar_search,
             label = stringResource(Res.string.compose_nav_search),
+        ),
+    )
+    add(
+        FloatingNavigationItem(
+            selected = highlightedTab == AppScreenTab.Home,
+            onClick = { onTabSelected(AppScreenTab.Home) },
+            icon = Icons.Filled.Home,
+            label = stringResource(Res.string.compose_nav_home),
         ),
     )
     add(
@@ -292,7 +303,7 @@ internal fun mainFloatingNavigationItems(
         FloatingNavigationItem(
             selected = highlightedTab == AppScreenTab.Settings,
             onClick = { onTabSelected(AppScreenTab.Settings) },
-            label = stringResource(Res.string.compose_nav_profile),
+            label = nombrePerfilEnBarra(),
             content = { onClick, iconColorOverride ->
                 ProfileSwitcherTab(
                     selected = highlightedTab == AppScreenTab.Settings,
@@ -319,16 +330,22 @@ internal fun MainClassicNavigationBar(
 ) {
     NuvioClassicNavigationBar(modifier) {
         NavItem(
-            selected = highlightedTab == AppScreenTab.Home,
-            onClick = { onTabSelected(AppScreenTab.Home) },
-            icon = Icons.Filled.Home,
-            contentDescription = stringResource(Res.string.compose_nav_home),
+            selected = highlightedTab == AppScreenTab.Party,
+            onClick = { onTabSelected(AppScreenTab.Party) },
+            icon = Icons.Filled.Groups,
+            contentDescription = "Ver juntos",
         )
         NavItem(
             selected = highlightedTab == AppScreenTab.Search,
             onClick = { onTabSelected(AppScreenTab.Search) },
             icon = Res.drawable.sidebar_search,
             contentDescription = stringResource(Res.string.compose_nav_search),
+        )
+        NavItem(
+            selected = highlightedTab == AppScreenTab.Home,
+            onClick = { onTabSelected(AppScreenTab.Home) },
+            icon = Icons.Filled.Home,
+            contentDescription = stringResource(Res.string.compose_nav_home),
         )
         NavItem(
             selected = highlightedTab == AppScreenTab.Library,
@@ -448,4 +465,12 @@ internal fun BoxScope.SettingsRouteNavigationBar(
             )
         }
     }
+}
+
+
+/** ViewBox: el nombre del perfil activo para la barra, o «Perfil» si no tiene. */
+@Composable
+internal fun nombrePerfilEnBarra(): String {
+    val nombre by com.nuvio.app.features.profiles.ProfileRepository.state.collectMappedAsState { it.activeProfile?.name }
+    return nombre?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.compose_nav_profile)
 }

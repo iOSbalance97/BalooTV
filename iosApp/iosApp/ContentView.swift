@@ -497,16 +497,20 @@ final class TabNavigationCoordinator: ObservableObject {
 
 @available(iOS 16.0, *)
 enum NuvioAppTab: String, CaseIterable, Hashable {
-    case home = "Home"
+    // ViewBox: este es el orden de la barra (Ver juntos, Buscar, Inicio, Biblioteca, TV en directo y el perfil al final).
+    case party = "Party"
     case search = "Search"
+    case home = "Home"
     case library = "Library"
     case liveTv = "LiveTv"
     case settings = "Settings"
 
     var fallbackTitle: String {
         switch self {
+        case .party:
+            return "Ver juntos"
         case .liveTv:
-            return "Live TV"
+            return "TV en directo"
         default:
             return String(localized: String.LocalizationValue(rawValue))
         }
@@ -514,6 +518,7 @@ enum NuvioAppTab: String, CaseIterable, Hashable {
 
     static func from(kotlinName: String?) -> NuvioAppTab? {
         switch kotlinName?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "party": return .party
         case "home": return .home
         case "search": return .search
         case "library": return .library
@@ -525,6 +530,7 @@ enum NuvioAppTab: String, CaseIterable, Hashable {
 
     var iconAssetName: String {
         switch self {
+        case .party: return "NuvioTabParty"
         case .home: return "NuvioTabHome"
         case .search: return "NuvioTabSearch"
         case .library: return "NuvioTabLibrary"
@@ -535,6 +541,7 @@ enum NuvioAppTab: String, CaseIterable, Hashable {
 
     var fallbackSystemImage: String {
         switch self {
+        case .party: return "shareplay"
         case .home: return "house.fill"
         case .search: return "magnifyingglass"
         case .library: return "rectangle.stack.fill"
@@ -1040,6 +1047,7 @@ final class AppNavigationCoordinator: ObservableObject {
 
     private var tabBarTransitionTask: Task<Void, Never>?
 
+    let partyCoordinator = TabNavigationCoordinator()
     let homeCoordinator = TabNavigationCoordinator()
     let searchCoordinator = TabNavigationCoordinator()
     let libraryCoordinator = TabNavigationCoordinator()
@@ -1081,7 +1089,7 @@ final class AppNavigationCoordinator: ObservableObject {
     }
 
     private var allCoordinators: [TabNavigationCoordinator] {
-        [homeCoordinator, searchCoordinator, libraryCoordinator, liveTvCoordinator, settingsCoordinator]
+        [partyCoordinator, homeCoordinator, searchCoordinator, libraryCoordinator, liveTvCoordinator, settingsCoordinator]
     }
 
     var availableTabs: [NuvioAppTab] {
@@ -1159,6 +1167,7 @@ final class AppNavigationCoordinator: ObservableObject {
 
     func coordinator(for tab: NuvioAppTab) -> TabNavigationCoordinator {
         switch tab {
+        case .party: return partyCoordinator
         case .home: return homeCoordinator
         case .search: return searchCoordinator
         case .library: return libraryCoordinator
@@ -1191,6 +1200,7 @@ final class AppNavigationCoordinator: ObservableObject {
         addProfile: String
     ) {
         localizedTabTitles = [
+            .party: NuvioAppTab.party.fallbackTitle,
             .home: home,
             .search: search,
             .library: library,

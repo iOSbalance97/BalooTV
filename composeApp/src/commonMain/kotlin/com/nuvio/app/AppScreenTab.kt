@@ -3,6 +3,8 @@ package com.nuvio.app
 import com.nuvio.app.core.ui.NativeNavigationTab
 
 enum class AppScreenTab {
+    // ViewBox: «Ver juntos» como pestaña, para entrar rápido.
+    Party,
     Home,
     Search,
     Library,
@@ -17,6 +19,7 @@ enum class AppScreenTab {
 }
 
 internal fun AppScreenTab.toNativeNavigationTab(): NativeNavigationTab = when (this) {
+    AppScreenTab.Party -> NativeNavigationTab.Party
     AppScreenTab.Home -> NativeNavigationTab.Home
     AppScreenTab.Search -> NativeNavigationTab.Search
     AppScreenTab.Library -> NativeNavigationTab.Library
@@ -25,6 +28,7 @@ internal fun AppScreenTab.toNativeNavigationTab(): NativeNavigationTab = when (t
 }
 
 internal fun NativeNavigationTab.toAppScreenTab(): AppScreenTab = when (this) {
+    NativeNavigationTab.Party -> AppScreenTab.Party
     NativeNavigationTab.Home -> AppScreenTab.Home
     NativeNavigationTab.Search -> AppScreenTab.Search
     NativeNavigationTab.Library -> AppScreenTab.Library

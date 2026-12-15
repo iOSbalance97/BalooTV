@@ -407,7 +407,9 @@ internal fun MainAppContent(
     val nativeTabHomeTitle = stringResource(Res.string.compose_nav_home)
     val nativeTabSearchTitle = stringResource(Res.string.compose_nav_search)
     val nativeTabLibraryTitle = stringResource(Res.string.compose_nav_library)
-    val nativeTabProfileTitle = stringResource(Res.string.compose_nav_profile)
+    // ViewBox: en la barra sale el nombre del perfil activo en lugar de «Perfil».
+    val nombrePerfilActivo by ProfileRepository.state.collectMappedAsState { it.activeProfile?.name }
+    val nativeTabProfileTitle = nombrePerfilActivo?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.compose_nav_profile)
     val nativeSwitchProfileTitle = stringResource(Res.string.compose_settings_root_switch_profile_title)
     val nativeAddProfileTitle = stringResource(Res.string.compose_profile_add_profile)
     val homescreenSettingsTitle = stringResource(Res.string.compose_settings_page_homescreen)
@@ -500,6 +502,7 @@ internal fun MainAppContent(
         }
 
         when (tab) {
+            AppScreenTab.Party -> Unit
             AppScreenTab.Home -> homeScrollToTopRequests.tryEmit(Unit)
             AppScreenTab.Search -> {
                 searchFocusRequestCount++
@@ -1713,6 +1716,8 @@ internal fun MainAppContent(
                         },
                         actions = { isTabletLayout ->
                             AppTabActions(
+                                onPartyWatch = ::openPartyMedia,
+                                onPartyBack = { activateTab(AppScreenTab.Home) },
                                 onCatalogClick = onCatalogClick,
                                 onPosterClick = navController::openPreview,
                                 onPosterLongClick = { meta ->

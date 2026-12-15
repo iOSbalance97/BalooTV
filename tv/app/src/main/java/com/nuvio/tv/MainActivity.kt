@@ -52,6 +52,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
@@ -1165,6 +1166,7 @@ open class MainActivity : ComponentActivity() {
                         buildSet {
                             add(Screen.Home.route)
                             add(Screen.Search.route)
+                            add(VIEWBOX_RUTA_JUNTOS)
                             add(Screen.Library.route)
                             if (!hideCalendar) {
                                 add(Screen.Calendar.route)
@@ -1214,6 +1216,14 @@ open class MainActivity : ComponentActivity() {
                                     route = Screen.Search.route,
                                     label = strNavSearch,
                                     iconRes = R.raw.sidebar_search
+                                )
+                            )
+                            // ViewBox: «Ver juntos» como tercera opción de la barra.
+                            add(
+                                DrawerItem(
+                                    route = VIEWBOX_RUTA_JUNTOS,
+                                    label = "Ver juntos",
+                                    icon = Icons.Default.Groups
                                 )
                             )
                             add(
@@ -2531,6 +2541,9 @@ private fun CollapsedSidebarPill(
         }
     }
 }
+
+/** ViewBox: la pantalla de «Ver juntos» desde la barra lateral (sin código: crear o unirse). */
+const val VIEWBOX_RUTA_JUNTOS = "juntos"
 
 private fun navigateToDrawerRoute(
     navController: NavHostController,

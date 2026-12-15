@@ -1381,6 +1381,15 @@ private fun PlaybackNavHost(
             )
         }
 
+        // ViewBox: «Ver juntos» desde la barra lateral.
+        composable(com.nuvio.tv.VIEWBOX_RUTA_JUNTOS) {
+            PartyScreen(
+                initialCode = "",
+                onBackPress = { navController.popBackStack() },
+                onWatch = ::openPartyMedia
+            )
+        }
+
         composable(
             route = Screen.WatchParty.route,
             arguments = listOf(

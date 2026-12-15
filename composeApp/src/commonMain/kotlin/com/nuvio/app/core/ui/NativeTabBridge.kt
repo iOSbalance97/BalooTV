@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
 internal enum class NativeNavigationTab {
+    Party,
     Home,
     Search,
     Library,

@@ -66,7 +66,7 @@ internal fun LazyListScope.settingsRootContent(
                             androidx.compose.runtime.mutableStateOf(false)
                         }
                         SettingsNavigationRow(
-                            title = "Pasar a otro aparato",
+                            title = "Configurar otro dispositivo",
                             description = "Copiar o pegar perfiles, fuentes, claves y ajustes",
                             icon = Icons.Rounded.SwapHoriz,
                             isTablet = isTablet,
@@ -79,7 +79,16 @@ internal fun LazyListScope.settingsRootContent(
                             },
                             onClick = { traspasoAbierto = !traspasoAbierto },
                         )
-                        androidx.compose.animation.AnimatedVisibility(visible = traspasoAbierto) {
+                        // Se abre de arriba abajo, a todo lo ancho, como un desplegable.
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = traspasoAbierto,
+                            enter = androidx.compose.animation.expandVertically(
+                                expandFrom = androidx.compose.ui.Alignment.Top,
+                            ) + androidx.compose.animation.fadeIn(),
+                            exit = androidx.compose.animation.shrinkVertically(
+                                shrinkTowards = androidx.compose.ui.Alignment.Top,
+                            ) + androidx.compose.animation.fadeOut(),
+                        ) {
                             Box(modifier = Modifier.padding(horizontal = if (isTablet) 12.dp else 8.dp).padding(bottom = 8.dp)) {
                                 com.nuvio.app.features.addons.ViewBoxTraspasoCard()
                             }
