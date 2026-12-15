@@ -25,6 +25,8 @@ fun momentoDe(hora: Int): Momento = when (hora) {
     else -> Momento.NOCHE
 }
 
+private const val DIBUJAR_ASTRO = false
+
 private class Cielo(
     val base: Color,
     val arriba: Color,
@@ -85,7 +87,8 @@ fun Fondo(dinamico: Boolean, momento: Momento, brillo: Color) {
                         radius = w * 0.5f
                     )
                 )
-                if (cielo.astroRadio > 0f) {
+                // Sin luna ni sol: el cielo queda limpio (se ve solo el cambio de color según la hora).
+                if (DIBUJAR_ASTRO && cielo.astroRadio > 0f) {
                     val centro = Offset(w * cielo.astroX, h * cielo.astroY)
                     val r = w * cielo.astroRadio
                     drawCircle(Brush.radialGradient(listOf(halo, Color.Transparent), centro, r * 4f), r * 4f, centro)
