@@ -28,7 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -110,7 +113,7 @@ fun PantallaInicio(
         Spacer(Modifier.height(9.dp))
         LazyRow(
             modifier = Modifier.fillMaxWidth().height(132.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
             contentPadding = PaddingValues(horizontal = 10.dp)
         ) {
@@ -214,7 +217,10 @@ private fun TarjetaContinuar(
     }
 }
 
-/** Icono de app en cristal. «grande» es la fila de inicio; la versión pequeña se usa en la pantalla de apps. */
+/**
+ * Icono de app en círculo, sin placa ni sombra detrás. Al seleccionarlo crece, le sale un aro blanco
+ * separado del icono y un brillo suave de su color. «grande» es la fila de inicio; la pequeña, la pantalla de apps.
+ */
 @Composable
 fun TileApp(
     app: AppTV,
@@ -228,12 +234,16 @@ fun TileApp(
     alTecla: ((androidx.compose.ui.input.key.Key) -> Boolean)? = null
 ) {
     var foco by remember { mutableStateOf(false) }
-    val lado = if (grande) 100.dp else 84.dp
-    val escala by animateFloatAsState(if (foco) 1.2f else 1f, label = "app")
-    val forma = RoundedCornerShape(if (grande) 21.dp else 18.dp)
-    Box(
+    val lado = if (grande) 76.dp else 62.dp
+    val escala by animateFloatAsState(if (foco) 1.18f else 1f, label = "app")
+    val aro = when {
+        marcada -> AzulViewBox
+        foco -> Blanco
+        else -> Color.Transparent
+    }
+    Column(
         Modifier
-            .size(lado)
+            .width(lado + 34.dp)
             .mando(
                 alPulsar = alPulsar,
                 alMantener = alMantener,
@@ -241,61 +251,79 @@ fun TileApp(
                 alTecla = alTecla,
                 alEnfocar = { foco = it; if (it) alEnfocar() },
                 pedirFoco = pedirFoco
-            )
-            .scale(escala)
-            .shadow(if (foco) 16.dp else 0.dp, forma, ambientColor = app.color, spotColor = app.color)
-            .clip(forma)
-            .background(
-                if (foco) Brush.linearGradient(listOf(Color(0x42FFFFFF), Color(0x14FFFFFF)))
-                else Brush.linearGradient(listOf(Cristal, Cristal))
-            )
-            .border(
-                if (foco || marcada) 1.5.dp else 0.5.dp,
-                when {
-                    marcada -> AzulViewBox
-                    foco -> Blanco
-                    else -> BordeCristal
-                },
-                forma
             ),
-        contentAlignment = Alignment.Center
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(
-                bitmap = app.icono,
-                contentDescription = app.nombre,
-                modifier = Modifier.size(if (grande) 46.dp else 38.dp).clip(RoundedCornerShape(11.dp))
-            )
-            Spacer(Modifier.height(7.dp))
-            Texto(
-                app.nombre, if (grande) 10.sp else 9.sp,
-                if (foco) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (foco) Blanco else BlancoSuave,
-                modifier = Modifier.padding(horizontal = 6.dp)
-            )
+        Box(Modifier.size(lado + 22.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .size(lado)
+                    .scale(escala)
+                    .drawBehind {
+                        val r = size.minDimension / 2f
+                        if (foco) {
+                            drawCircle(
+                                Brush.radialGradient(listOf(app.color.copy(alpha = 0.5f), Color.Transparent), center, r * 2.1f),
+                                radius = r * 2.1f
+                            )
+                        }
+                        if (aro != Color.Transparent) {
+                            drawCircle(aro, radius = r + 4.5.dp.toPx(), style = Stroke(width = 2.dp.toPx()))
+                        }
+                    }
+                    .alpha(if (foco || marcada) 1f else 0.85f)
+                    .clip(CircleShape)
+                    .background(Color(0xFF1B2140))
+            ) {
+                Image(
+                    bitmap = app.icono,
+                    contentDescription = app.nombre,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
+        Spacer(Modifier.height(4.dp))
+        Texto(
+            app.nombre, if (grande) 10.sp else 9.sp,
+            if (foco) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (foco) Blanco else BlancoTenue
+        )
     }
 }
 
 @Composable
 private fun TileTodas(alPulsar: () -> Unit, pedirFoco: FocusRequester?) {
     var foco by remember { mutableStateOf(false) }
-    val escala by animateFloatAsState(if (foco) 1.2f else 1f, label = "todas")
-    val forma = RoundedCornerShape(21.dp)
-    Box(
+    val lado = 76.dp
+    val escala by animateFloatAsState(if (foco) 1.18f else 1f, label = "todas")
+    Column(
         Modifier
-            .size(100.dp)
-            .mando(alPulsar = alPulsar, alEnfocar = { foco = it }, pedirFoco = pedirFoco)
-            .scale(escala)
-            .clip(forma)
-            .background(if (foco) CristalFoco else Color.Transparent)
-            .border(1.dp, if (foco) Blanco else Color(0x47FFFFFF), forma),
-        contentAlignment = Alignment.Center
+            .width(lado + 34.dp)
+            .mando(alPulsar = alPulsar, alEnfocar = { foco = it }, pedirFoco = pedirFoco),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            IconoCuadricula(if (foco) Blanco else BlancoSuave, 22.dp)
-            Spacer(Modifier.height(9.dp))
-            Texto("Todas", 10.sp, FontWeight.Medium, color = if (foco) Blanco else BlancoSuave)
+        Box(Modifier.size(lado + 22.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .size(lado)
+                    .scale(escala)
+                    .drawBehind {
+                        if (foco) {
+                            drawCircle(
+                                Blanco,
+                                radius = size.minDimension / 2f + 4.5.dp.toPx(),
+                                style = Stroke(width = 2.dp.toPx())
+                            )
+                        }
+                    }
+                    .clip(CircleShape)
+                    .background(if (foco) CristalFoco else Cristal)
+                    .border(1.dp, Color(0x38FFFFFF), CircleShape),
+                contentAlignment = Alignment.Center
+            ) { IconoCuadricula(if (foco) Blanco else BlancoSuave, 22.dp) }
         }
+        Spacer(Modifier.height(4.dp))
+        Texto("Todas", 10.sp, if (foco) FontWeight.SemiBold else FontWeight.Medium, color = if (foco) Blanco else BlancoTenue)
     }
 }

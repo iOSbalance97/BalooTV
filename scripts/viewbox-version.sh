@@ -31,5 +31,8 @@ if [ "${APPS:-todas}" = "tele y Home" ]; then
   NOTAS="${NOTAS}
 
 Esta compilación es solo de la tele y ViewBox Home: no lleva iPhone ni móvil Android."
+elif [ "${APPS:-todas}" = "solo Home" ]; then
+  TITULO="${TITULO} · solo Home"
+  NOTAS="ViewBox Home (pantalla de inicio del TV Box), código ${GITHUB_SHA::7}. Esta compilación solo lleva ViewBox-Home.apk."
 fi
 export VERSION REPO_DESTINO ETIQUETA TITULO NOTAS

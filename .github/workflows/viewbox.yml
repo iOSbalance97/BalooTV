@@ -8,9 +8,9 @@ on:
         options: [PRIV, PUBLIC]
         default: PRIV
       apps:
-        description: "Qué compilar: todas, o solo la tele y ViewBox Home (mucho más rápido)"
+        description: "Qué compilar: todas, la tele y ViewBox Home, o solo ViewBox Home (unos minutos)"
         type: choice
-        options: [todas, tele y Home]
+        options: [todas, tele y Home, solo Home]
         default: todas
   push:
     branches: [main]
@@ -153,6 +153,7 @@ jobs:
 
   # ViewBox TV (Android TV y Google TV): el código está en tv/ y se compila aparte, en paralelo.
   tele:
+    if: ${{ (inputs.apps || 'todas') != 'solo Home' }}
     permissions:
       contents: write
     runs-on: ubuntu-latest

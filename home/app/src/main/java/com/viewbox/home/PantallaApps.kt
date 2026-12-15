@@ -74,7 +74,7 @@ fun PantallaApps(
 
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(8),
+            columns = GridCells.Fixed(7),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 60.dp, end = 60.dp, top = 32.dp, bottom = 40.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
