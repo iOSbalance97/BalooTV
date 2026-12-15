@@ -10,6 +10,7 @@ if [ "${VARIANTE:-PRIV}" = "PUBLIC" ]; then
 - **iPhone y iPad:** ViewBox-PUBLIC-iPhone.ipa (SideStore o LiveContainer).
 - **Móvil Android:** ViewBox-PUBLIC-Android.apk (casi todos); ViewBox-PUBLIC-Android-32bits.apk solo si el otro no se instala.
 - **Tele Android / Google TV:** ViewBox-PUBLIC-TV.apk
+- **Pantalla de inicio del TV Box:** ViewBox-Home.apk (instálala después de la de la tele)
 
 Los archivos van apareciendo según terminan: el del iPhone es el último (unas dos horas)."
 else
@@ -21,7 +22,14 @@ else
 - **iPhone y iPad:** ViewBox-PRIV-iPhone.ipa
 - **Móvil Android:** ViewBox-PRIV-Android.apk (o -32bits si el otro no se instala)
 - **Tele Android / Google TV:** ViewBox-PRIV-TV.apk
+- **Pantalla de inicio del TV Box:** ViewBox-Home.apk (instálala después de la de la tele)
 
 Los archivos van apareciendo según terminan: el del iPhone es el último (unas dos horas)."
+fi
+if [ "${APPS:-todas}" = "tele y Home" ]; then
+  TITULO="${TITULO} · tele y Home"
+  NOTAS="${NOTAS}
+
+Esta compilación es solo de la tele y ViewBox Home: no lleva iPhone ni móvil Android."
 fi
 export VERSION REPO_DESTINO ETIQUETA TITULO NOTAS

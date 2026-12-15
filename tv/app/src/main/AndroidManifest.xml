@@ -10,6 +10,12 @@
         </intent>
     </queries>
 
+    <!-- ViewBox Home (el launcher del TV Box) lee «Seguir viendo»: solo apps con la misma firma que ViewBox. -->
+    <permission
+        android:name="com.viewbox.permiso.SEGUIR_VIENDO"
+        android:label="Seguir viendo de ViewBox"
+        android:protectionLevel="signature" />
+
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
@@ -63,6 +69,12 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <provider
+            android:name=".core.recommendations.SeguirViendoProvider"
+            android:authorities="${applicationId}.seguirviendo"
+            android:exported="true"
+            android:readPermission="com.viewbox.permiso.SEGUIR_VIENDO" />
 
         <receiver
             android:name=".core.sync.androidtv.TvChannelBootReceiver"

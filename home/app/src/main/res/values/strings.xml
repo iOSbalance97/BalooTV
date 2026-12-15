@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ViewBox Home</string>
+    <string name="accesibilidad_nombre">ViewBox Home: botón de inicio</string>
+    <string name="accesibilidad_descripcion">Hace que el botón de inicio del mando abra ViewBox Home en lugar de la pantalla de Google TV. No lee nada de lo que aparece en pantalla.</string>
+</resources>

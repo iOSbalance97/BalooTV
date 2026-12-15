@@ -7,6 +7,11 @@ on:
         type: choice
         options: [PRIV, PUBLIC]
         default: PRIV
+      apps:
+        description: "Qué compilar: todas, o solo la tele y ViewBox Home (mucho más rápido)"
+        type: choice
+        options: [todas, tele y Home]
+        default: todas
   push:
     branches: [main]
 # Dos versiones de la misma app:
@@ -16,6 +21,7 @@ permissions:
   contents: read
 env:
   VARIANTE: ${{ inputs.variante || 'PRIV' }}
+  APPS: ${{ inputs.apps || 'todas' }}
 concurrency:
   group: viewbox-${{ github.ref }}-${{ inputs.variante || 'PRIV' }}
   cancel-in-progress: true
@@ -23,6 +29,7 @@ concurrency:
 jobs:
   # Compila la versión de Android en Linux: avisa antes si el código común (Kotlin) no compila.
   comprobar:
+    if: ${{ (inputs.apps || 'todas') == 'todas' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -49,6 +56,7 @@ jobs:
 
   # ViewBox para móviles Android (Xiaomi, Motorola…): dos APK, 64 bits (casi todos) y 32 bits (los más básicos).
   android:
+    if: ${{ (inputs.apps || 'todas') == 'todas' }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -237,7 +245,62 @@ jobs:
           source ../scripts/viewbox-version.sh
           ../scripts/viewbox-publicar.sh "$REPO_DESTINO" "$ETIQUETA" "$TITULO" "$NOTAS" "ViewBox-${VARIANTE}-TV.apk"
 
+  # ViewBox Home: el launcher del TV Box (código en home/). Lleva la misma firma que ViewBox TV para poder leer su «Seguir viendo».
+  inicio:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: home
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Firma (la misma que la de la tele)
+        env:
+          GH_TOKEN: ${{ secrets.VIEWBOX_PRIVADO_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::Falta el secreto VIEWBOX_PRIVADO_TOKEN: sin él ViewBox Home no puede llevar la firma de ViewBox TV."
+            exit 1
+          fi
+          mkdir -p ~/.viewbox-firma
+          gh api repos/iOSbalance97/ViewBox-privado/contents/firmas/tv/viewbox.jks --jq .content | base64 -d > ~/.viewbox-firma/viewbox.jks
+          gh api repos/iOSbalance97/ViewBox-privado/contents/firmas/tv/clave --jq .content | base64 -d > ~/.viewbox-firma/clave
+          test -s ~/.viewbox-firma/viewbox.jks && echo "Firma: sí"
+          {
+            echo "FIRMA_FICHERO=$HOME/.viewbox-firma/viewbox.jks"
+            echo "FIRMA_CLAVE=$(tr -d '\n' < ~/.viewbox-firma/clave)"
+          } > local.properties
+      - name: Compilar ViewBox Home
+        run: |
+          set -o pipefail
+          source ../scripts/viewbox-version.sh
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease -Pviewbox.versionName="$VERSION" -Pviewbox.versionCode="$GITHUB_RUN_NUMBER" --stacktrace 2>&1 | tee compilacion.log
+      - name: Errores
+        if: failure()
+        run: |
+          { echo '## Errores de ViewBox Home'; echo '```'; grep -E '^e: |What went wrong' -A2 compilacion.log | sort -u | head -80; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ env.VARIANTE == 'PRIV' && secrets.VIEWBOX_PRIVADO_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          cp app/build/outputs/apk/release/app-release.apk ViewBox-Home.apk
+          ls -lh ViewBox-Home.apk
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs ViewBox-Home.apk | head -3 || true
+          source ../scripts/viewbox-version.sh
+          ../scripts/viewbox-publicar.sh "$REPO_DESTINO" "$ETIQUETA" "$TITULO" "$NOTAS" ViewBox-Home.apk
+
   ipa:
+    if: ${{ (inputs.apps || 'todas') == 'todas' }}
     permissions:
       contents: write
     # Mac Intel de GitHub: 14 GB de memoria (el M1 solo tiene 7 y no llega para enlazar Nuvio Enhanced).
