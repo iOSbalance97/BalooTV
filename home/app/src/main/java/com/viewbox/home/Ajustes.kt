@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun PantallaAjustes(
     fondoDinamico: Boolean,
+    salvapantallasMin: Int,
+    alCambiarSalvapantallas: () -> Unit,
     botonInicioActivo: Boolean,
     sustituirGoogleTv: Boolean,
     ocultas: List<AppTV>,
@@ -65,6 +67,14 @@ fun PantallaAjustes(
                 else "Siempre el mismo fondo azul noche.",
                 alCambiarFondo,
                 focoInicial
+            )
+        }
+        item {
+            FilaAjuste(
+                "Salvapantallas",
+                if (salvapantallasMin > 0) "A los $salvapantallasMin min" else "Desactivado",
+                "Carátulas de lo que estás viendo y la hora, cuando no tocas el mando en el inicio.",
+                alCambiarSalvapantallas
             )
         }
         item {

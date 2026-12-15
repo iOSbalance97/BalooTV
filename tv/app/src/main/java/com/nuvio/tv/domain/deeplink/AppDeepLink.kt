@@ -13,4 +13,7 @@ sealed interface AppDeepLink {
     data class Party(
         val code: String
     ) : AppDeepLink
+
+    /** Abre la búsqueda de ViewBox (la usa el botón «Buscar en ViewBox» de ViewBox Home). */
+    data object Search : AppDeepLink
 }

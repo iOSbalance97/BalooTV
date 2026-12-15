@@ -58,7 +58,11 @@ fun PantallaInicio(
     alReanudar: (Continuar) -> Unit,
     alAbrirViewBox: () -> Unit,
     alTodasLasApps: () -> Unit,
-    alAjustes: () -> Unit
+    alAjustes: () -> Unit,
+    hayViewBox: Boolean,
+    alBuscarEnViewBox: () -> Unit,
+    alPanelRapido: () -> Unit,
+    alImagenFondo: (String?) -> Unit
 ) {
     Column(
         Modifier
@@ -79,6 +83,12 @@ fun PantallaInicio(
                 Texto("Activa el botón de inicio en Ajustes", 10.sp, color = BlancoTenue)
                 Spacer(Modifier.width(14.dp))
             }
+            if (hayViewBox) {
+                BotonBuscarViewBox(alBuscarEnViewBox)
+                Spacer(Modifier.width(10.dp))
+            }
+            BotonRedondo(alPanelRapido) { IconoPanel(it) }
+            Spacer(Modifier.width(10.dp))
             BotonRedondo(alAjustes) { IconoAjustes(it) }
         }
 
@@ -101,7 +111,7 @@ fun PantallaInicio(
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
             ) {
                 itemsIndexed(seguir, key = { i, s -> "${s.enlace.hashCode()}-$i" }) { _, item ->
-                    TarjetaContinuar(item, { alBrillo(AzulViewBox) }, { alReanudar(item) }, alAbrirViewBox)
+                    TarjetaContinuar(item, { alBrillo(AzulViewBox); alImagenFondo(item.imagen) }, { alReanudar(item) }, alAbrirViewBox)
                 }
             }
         }
@@ -122,7 +132,7 @@ fun PantallaInicio(
                     app = app,
                     grande = true,
                     pedirFoco = if (i == 0) focoPrimeraApp else null,
-                    alEnfocar = { alBrillo(app.color) },
+                    alEnfocar = { alBrillo(app.color); alImagenFondo(null) },
                     alPulsar = { alAbrirApp(app) },
                     alMantener = alMantenerApp,
                     alMenu = alMantenerApp
@@ -325,5 +335,31 @@ private fun TileTodas(alPulsar: () -> Unit, pedirFoco: FocusRequester?) {
         }
         Spacer(Modifier.height(4.dp))
         Texto("Todas", 10.sp, if (foco) FontWeight.SemiBold else FontWeight.Medium, color = if (foco) Blanco else BlancoTenue)
+    }
+}
+
+/** Botón claramente de ViewBox: su logo y «Buscar en ViewBox», para no confundirlo con buscar en el TV Box. */
+@Composable
+private fun BotonBuscarViewBox(alPulsar: () -> Unit) {
+    var foco by remember { mutableStateOf(false) }
+    val forma = RoundedCornerShape(17.dp)
+    Row(
+        Modifier
+            .height(34.dp)
+            .mando(alPulsar = alPulsar, alEnfocar = { foco = it })
+            .clip(forma)
+            .background(if (foco) Blanco else Cristal)
+            .border(0.5.dp, BordeCristal, forma)
+            .padding(start = 6.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(22.dp).clip(CircleShape).background(AzulViewBox),
+            contentAlignment = Alignment.Center
+        ) { Texto("V", 11.sp, FontWeight.Bold) }
+        Spacer(Modifier.width(8.dp))
+        IconoLupa(if (foco) Color(0xFF0A0D18) else Blanco, 12.dp)
+        Spacer(Modifier.width(6.dp))
+        Texto("Buscar en ViewBox", 11.sp, FontWeight.SemiBold, color = if (foco) Color(0xFF0A0D18) else Blanco)
     }
 }

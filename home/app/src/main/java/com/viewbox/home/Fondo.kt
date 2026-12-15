@@ -11,6 +11,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 
 enum class Momento(val saludo: String) {
     MANANA("Buenos días"),
@@ -54,9 +63,12 @@ private fun cieloDe(momento: Momento): Cielo = when (momento) {
     )
 }
 
-/** Fondo de la pantalla: cielo según la hora (dinámico) o siempre el mismo (estático), con el brillo de lo enfocado. */
+/**
+ * Fondo de la pantalla: cielo según la hora (dinámico) o siempre el mismo (estático), con el brillo de lo enfocado.
+ * Con «imagen» (la carátula de una tarjeta de «Seguir viendo») el fondo pasa a ser esa imagen, difuminada y oscurecida.
+ */
 @Composable
-fun Fondo(dinamico: Boolean, momento: Momento, brillo: Color) {
+fun Fondo(dinamico: Boolean, momento: Momento, brillo: Color, imagen: String? = null) {
     val cielo = if (dinamico) cieloDe(momento) else CIELO_ESTATICO
     val lento = tween<Color>(1200)
     val base by animateColorAsState(cielo.base, lento, label = "base")
@@ -66,6 +78,7 @@ fun Fondo(dinamico: Boolean, momento: Momento, brillo: Color) {
     val halo by animateColorAsState(cielo.halo, lento, label = "halo")
     val luz by animateColorAsState(brillo, tween(500), label = "brillo")
 
+    Box(Modifier.fillMaxSize()) {
     Box(
         Modifier
             .fillMaxSize()
@@ -94,6 +107,15 @@ fun Fondo(dinamico: Boolean, momento: Momento, brillo: Color) {
                     drawCircle(Brush.radialGradient(listOf(halo, Color.Transparent), centro, r * 4f), r * 4f, centro)
                     drawCircle(astro, r, centro)
                 }
+            }
+    )
+    CaratulaDifuminada(imagen)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .drawBehind {
+                val w = size.width
+                val h = size.height
                 drawRect(
                     Brush.radialGradient(
                         listOf(luz.copy(alpha = 0.40f), Color.Transparent),
@@ -110,4 +132,31 @@ fun Fondo(dinamico: Boolean, momento: Momento, brillo: Color) {
                 )
             }
     )
+}
+}
+
+/**
+ * La carátula, cargada diminuta y estirada a toda la pantalla: así queda difuminada también en Android 11,
+ * donde el desenfoque del sistema no funciona. Cambia con un fundido.
+ */
+@Composable
+private fun CaratulaDifuminada(imagen: String?) {
+    val context = LocalContext.current
+    Crossfade(targetState = imagen, animationSpec = tween(700), label = "caratula") { url ->
+        if (url != null) {
+            val peticion = remember(url) {
+                ImageRequest.Builder(context).data(url).size(48, 27).build()
+            }
+            Box(Modifier.fillMaxSize()) {
+                AsyncImage(
+                    model = peticion,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    filterQuality = FilterQuality.High,
+                    modifier = Modifier.fillMaxSize().alpha(0.75f)
+                )
+                Box(Modifier.fillMaxSize().background(Color(0x8C05070D)))
+            }
+        }
+    }
 }

@@ -39,6 +39,7 @@ object DeepLinkParser {
                 ?.let(::normalizePartyCode)
                 ?.takeIf { it.length == PARTY_CODE_LENGTH }
                 ?.let(AppDeepLink::Party)
+            "search", "buscar" -> AppDeepLink.Search
             "auth" -> null
             else -> {
                 if (looksLikeAddonHost(host)) {

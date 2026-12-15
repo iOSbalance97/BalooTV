@@ -3,6 +3,9 @@ package com.viewbox.home
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
@@ -16,6 +19,48 @@ import android.view.accessibility.AccessibilityEvent
  */
 class BotonInicioService : AccessibilityService() {
 
+    companion object {
+        /** El servicio activo (si está activado en Accesibilidad). */
+        @Volatile
+        var instancia: BotonInicioService? = null
+            private set
+
+        /** Hora (System.currentTimeMillis) a la que se apagará el TV Box, o 0 si no hay temporizador. */
+        @Volatile
+        var finApagado: Long = 0L
+            private set
+    }
+
+    private val manejador = Handler(Looper.getMainLooper())
+    private val apagar = Runnable {
+        finApagado = 0L
+        dormir()
+    }
+
+    /** Programa el apagado dentro de [minutos]; 0 lo cancela. */
+    fun apagarEn(minutos: Int) {
+        manejador.removeCallbacks(apagar)
+        if (minutos <= 0) {
+            finApagado = 0L
+            return
+        }
+        finApagado = System.currentTimeMillis() + minutos * 60_000L
+        manejador.postDelayed(apagar, minutos * 60_000L)
+    }
+
+    fun apagarAhora() {
+        manejador.removeCallbacks(apagar)
+        finApagado = 0L
+        dormir()
+    }
+
+    /** Pone el TV Box en reposo (y la tele se apaga con él si tiene HDMI-CEC). */
+    private fun dormir() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+        }
+    }
+
     private val pantallasGoogleTv = setOf(
         "com.google.android.apps.tv.launcherx",
         "com.google.android.tvlauncher",
@@ -25,6 +70,7 @@ class BotonInicioService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instancia = this
         serviceInfo = serviceInfo?.apply {
             flags = flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
         }
@@ -45,6 +91,13 @@ class BotonInicioService : AccessibilityService() {
     }
 
     override fun onInterrupt() = Unit
+
+    override fun onDestroy() {
+        manejador.removeCallbacks(apagar)
+        finApagado = 0L
+        if (instancia === this) instancia = null
+        super.onDestroy()
+    }
 
     private fun abrirInicio() {
         val ahora = SystemClock.elapsedRealtime()

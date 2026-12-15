@@ -57,6 +57,11 @@ class Preferencias(context: Context) {
         get() = prefs.getBoolean("fondo_dinamico", true)
         set(v) = prefs.edit { putBoolean("fondo_dinamico", v) }
 
+    /** Minutos sin tocar el mando en el inicio hasta que sale el salvapantallas; 0 = nunca. */
+    var salvapantallasMin: Int
+        get() = prefs.getInt("salvapantallas_min", 3)
+        set(v) = prefs.edit { putInt("salvapantallas_min", v) }
+
     /** Si al volver de una app aparece la pantalla de Google TV, se cambia por ViewBox Home. */
     var sustituirGoogleTv: Boolean
         get() = prefs.getBoolean("sustituir_google_tv", true)
@@ -117,6 +122,19 @@ object Apps {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$paquete"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
+    }
+
+    /** Abre la búsqueda de ViewBox (no la del TV Box). */
+    fun buscarEnViewBox(context: Context) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("nuvio://search"))
+            .setPackage(PAQUETE_VIEWBOX)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }.onFailure { abrir(context, PAQUETE_VIEWBOX) }
+    }
+
+    fun abrirAjuste(context: Context, accion: String) {
+        runCatching { context.startActivity(Intent(accion).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { abrirAjustesDelSistema(context) }
     }
 
     fun abrirAjustesDelSistema(context: Context) {

@@ -135,3 +135,29 @@ fun IconoCuadricula(color: Color, tam: Dp = 24.dp) {
         }
     }
 }
+
+/** Icono de lupa. */
+@Composable
+fun IconoLupa(color: Color, tam: Dp = 14.dp) {
+    Canvas(Modifier.size(tam)) {
+        val r = size.minDimension * 0.34f
+        val c = Offset(size.width * 0.42f, size.height * 0.42f)
+        val grosor = size.minDimension * 0.13f
+        drawCircle(color, radius = r, center = c, style = Stroke(grosor))
+        drawLine(color, Offset(c.x + r * 0.72f, c.y + r * 0.72f), Offset(size.width * 0.95f, size.height * 0.95f), strokeWidth = grosor * 1.2f)
+    }
+}
+
+/** Icono del panel rápido (dos deslizadores). */
+@Composable
+fun IconoPanel(color: Color, tam: Dp = 16.dp) {
+    Canvas(Modifier.size(tam)) {
+        val grosor = size.minDimension * 0.1f
+        val y1 = size.height * 0.32f
+        val y2 = size.height * 0.68f
+        drawLine(color, Offset(size.width * 0.08f, y1), Offset(size.width * 0.92f, y1), strokeWidth = grosor)
+        drawLine(color, Offset(size.width * 0.08f, y2), Offset(size.width * 0.92f, y2), strokeWidth = grosor)
+        drawCircle(color, radius = size.minDimension * 0.14f, center = Offset(size.width * 0.32f, y1))
+        drawCircle(color, radius = size.minDimension * 0.14f, center = Offset(size.width * 0.68f, y2))
+    }
+}

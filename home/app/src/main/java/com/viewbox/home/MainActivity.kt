@@ -17,6 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +78,11 @@ private fun App(vueltas: Int, botonInicio: Int) {
     var moviendo by remember { mutableStateOf<String?>(null) }
     var brillo by remember { mutableStateOf(AzulViewBox) }
     var ahora by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var imagenFondo by remember { mutableStateOf<String?>(null) }
+    var panelRapido by remember { mutableStateOf(false) }
+    var salvapantallas by remember { mutableStateOf(false) }
+    var salvapantallasMin by remember { mutableIntStateOf(prefs.salvapantallasMin) }
+    var ultimaTecla by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val foco = remember { FocusRequester() }
 
     // Al volver a ViewBox Home: apps instaladas y «Seguir viendo» al día.
@@ -93,7 +101,19 @@ private fun App(vueltas: Int, botonInicio: Int) {
         if (botonInicio > 0) {
             pantalla = Pantalla.INICIO
             moviendo = null
+            panelRapido = false
+            salvapantallas = false
         }
+    }
+    LaunchedEffect(vueltas) {
+        ultimaTecla = System.currentTimeMillis()
+        salvapantallas = false
+    }
+    // Salvapantallas: tras unos minutos sin tocar el mando en la pantalla de inicio.
+    LaunchedEffect(ultimaTecla, salvapantallasMin, pantalla, panelRapido) {
+        if (salvapantallasMin <= 0 || pantalla != Pantalla.INICIO || panelRapido) return@LaunchedEffect
+        delay(salvapantallasMin * 60_000L)
+        salvapantallas = true
     }
     LaunchedEffect(Unit) {
         while (true) {
@@ -102,7 +122,8 @@ private fun App(vueltas: Int, botonInicio: Int) {
         }
     }
     // El cursor siempre empieza en la primera app (o en el primer elemento de la pantalla abierta).
-    LaunchedEffect(pantalla, vueltas, botonInicio, todas.isNotEmpty()) {
+    LaunchedEffect(pantalla, vueltas, botonInicio, todas.isNotEmpty(), panelRapido, salvapantallas) {
+        if (panelRapido || salvapantallas) return@LaunchedEffect
         delay(80)
         runCatching { foco.requestFocus() }
     }
@@ -134,6 +155,7 @@ private fun App(vueltas: Int, botonInicio: Int) {
 
     BackHandler {
         when {
+            salvapantallas -> salvapantallas = false
             moviendo != null -> moviendo = null
             pantalla != Pantalla.INICIO -> pantalla = Pantalla.INICIO
             else -> Unit // Es la pantalla de inicio: «Atrás» no lleva a ningún sitio.
@@ -145,8 +167,26 @@ private fun App(vueltas: Int, botonInicio: Int) {
     val dia = SimpleDateFormat("EEEE, d 'de' MMMM", ESPANOL).format(fecha).replaceFirstChar { it.uppercase(ESPANOL) }
     val momento = momentoDe(Calendar.getInstance().apply { timeInMillis = ahora }.get(Calendar.HOUR_OF_DAY))
 
-    Box(Modifier.fillMaxSize()) {
-        Fondo(fondoDinamico, momento, if (pantalla == Pantalla.INICIO) brillo else Color(0xFF26305E))
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { e ->
+                ultimaTecla = System.currentTimeMillis()
+                if (salvapantallas) {
+                    // Cualquier botón quita el salvapantallas y no hace nada más.
+                    if (e.type == KeyEventType.KeyUp) salvapantallas = false
+                    true
+                } else {
+                    false
+                }
+            }
+    ) {
+        Fondo(
+            fondoDinamico,
+            momento,
+            if (pantalla == Pantalla.INICIO) brillo else Color(0xFF26305E),
+            if (pantalla == Pantalla.INICIO) imagenFondo else null
+        )
 
         when (pantalla) {
             Pantalla.INICIO -> PantallaInicio(
@@ -163,7 +203,11 @@ private fun App(vueltas: Int, botonInicio: Int) {
                 alReanudar = { SeguirViendo.reanudar(context, it) },
                 alAbrirViewBox = { Apps.abrir(context, PAQUETE_VIEWBOX) },
                 alTodasLasApps = { pantalla = Pantalla.APPS },
-                alAjustes = { pantalla = Pantalla.AJUSTES }
+                alAjustes = { pantalla = Pantalla.AJUSTES },
+                hayViewBox = PAQUETE_VIEWBOX in porPaquete,
+                alBuscarEnViewBox = { Apps.buscarEnViewBox(context) },
+                alPanelRapido = { panelRapido = true },
+                alImagenFondo = { imagenFondo = it }
             )
 
             Pantalla.APPS -> PantallaApps(
@@ -189,6 +233,15 @@ private fun App(vueltas: Int, botonInicio: Int) {
                 sustituirGoogleTv = sustituirGoogleTv,
                 ocultas = ocultas,
                 focoInicial = foco,
+                salvapantallasMin = salvapantallasMin,
+                alCambiarSalvapantallas = {
+                    salvapantallasMin = when (salvapantallasMin) {
+                        3 -> 10
+                        10 -> 0
+                        else -> 3
+                    }
+                    prefs.salvapantallasMin = salvapantallasMin
+                },
                 alCambiarFondo = {
                     fondoDinamico = !fondoDinamico
                     prefs.fondoDinamico = fondoDinamico
@@ -202,6 +255,13 @@ private fun App(vueltas: Int, botonInicio: Int) {
                 alMostrar = { app -> guardarOcultas(ocultasPaq - app.paquete) },
                 alLiberar = { app -> Apps.abrirInfoDelSistema(context, app.paquete) }
             )
+        }
+
+        if (panelRapido) {
+            PanelRapido(ahora) { panelRapido = false }
+        }
+        if (salvapantallas) {
+            Salvapantallas(hora, dia, seguir, fondoDinamico, momento)
         }
     }
 }

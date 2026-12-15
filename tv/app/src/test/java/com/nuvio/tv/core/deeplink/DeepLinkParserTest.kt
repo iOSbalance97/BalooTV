@@ -64,6 +64,7 @@ class DeepLinkParserTest {
     @Test
     fun doesNotTreatAuthLinkAsAddonInstall() {
         assertNull(DeepLinkParser.parse("nuvio://auth/trakt?code=abc"))
+        assertEquals(AppDeepLink.Search, DeepLinkParser.parse("nuvio://search"))
     }
 
     @Test
