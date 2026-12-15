@@ -23,7 +23,8 @@ env:
   VARIANTE: ${{ inputs.variante || 'PRIV' }}
   APPS: ${{ inputs.apps || 'todas' }}
 concurrency:
-  group: viewbox-${{ github.ref }}-${{ inputs.variante || 'PRIV' }}
+  # Una compilación de «tele y Home» no cancela una de «todas» que esté en marcha, ni al revés.
+  group: viewbox-${{ github.ref }}-${{ inputs.variante || 'PRIV' }}-${{ inputs.apps || 'todas' }}
   cancel-in-progress: true
 
 jobs:
