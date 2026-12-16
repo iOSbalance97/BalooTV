@@ -1,5 +1,6 @@
 package com.nuvio.app.features.party
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import com.nuvio.app.core.ui.background.LocalAppBackgroundActive
 import com.nuvio.app.core.ui.background.appGlassBackdrop
 import androidx.compose.animation.AnimatedContent
@@ -109,7 +110,7 @@ fun PartyScreen(
         modifier = Modifier
             .fillMaxSize()
             .pointerInput(Unit) {
-                androidx.compose.foundation.gestures.detectTapGestures(onTap = {
+                detectTapGestures(onTap = {
                     focoTeclado.clearFocus()
                     teclado?.hide()
                 })
