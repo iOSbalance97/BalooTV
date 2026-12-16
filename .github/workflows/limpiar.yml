@@ -1,0 +1,70 @@
+# ViewBox: deja solo la última versión completa en cada repositorio y borra todo lo demás.
+#  - ViewBox: se queda la última «viewbox-public-…» que tenga iPhone, Android y TV.
+#  - ViewBox-privado: se queda la última «viewbox-…» PRIV que tenga iPhone, Android y TV.
+#  - Se borran también sus etiquetas, y las ramas de ViewBox que no sean main.
+# Si en un repositorio no hay ninguna versión completa, ahí no se borra nada.
+# Se lanza a mano: Actions › Limpiar versiones › Run workflow.
+name: Limpiar versiones
+
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "¿Borrar de verdad o solo ver qué se borraría?"
+        type: choice
+        options: ["Borrar", "Solo mirar"]
+        default: "Borrar"
+
+permissions:
+  contents: write
+
+jobs:
+  limpiar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: ViewBox (públicas y ramas)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODO: ${{ inputs.modo }}
+        run: |
+          set -euo pipefail
+          repo=iOSbalance97/ViewBox
+          gh api "repos/$repo/releases?per_page=100" > rel.json
+          queda=$(jq -r '[.[] | select(.tag_name|startswith("viewbox-public-"))
+                 | select([.assets[].name] as $a | ($a|index("ViewBox-PUBLIC-iPhone.ipa")) and ($a|index("ViewBox-PUBLIC-Android.apk")) and ($a|index("ViewBox-PUBLIC-TV.apk")))]
+                 | sort_by(.created_at) | last | .tag_name // empty' rel.json)
+          if [ -z "$queda" ]; then echo "::warning::No hay ninguna versión pública completa: no se borra nada en $repo."; exit 0; fi
+          echo "Se queda: $queda"
+          jq -r --arg q "$queda" '.[] | select(.tag_name != $q) | "\(.id) \(.tag_name)"' rel.json | while read -r id etiqueta; do
+            echo "Borrar versión: $etiqueta"
+            if [ "$MODO" = "Borrar" ]; then
+              gh api -X DELETE "repos/$repo/releases/$id"
+              gh api -X DELETE "repos/$repo/git/refs/tags/$etiqueta" || true
+            fi
+          done
+          gh api "repos/$repo/branches?per_page=100" --jq '.[].name' | grep -vx main | while read -r rama; do
+            echo "Borrar rama: $rama"
+            if [ "$MODO" = "Borrar" ]; then gh api -X DELETE "repos/$repo/git/refs/heads/$rama"; fi
+          done
+
+      - name: ViewBox-privado (PRIV)
+        env:
+          GH_TOKEN: ${{ secrets.VIEWBOX_PRIVADO_TOKEN }}
+          MODO: ${{ inputs.modo }}
+        run: |
+          set -euo pipefail
+          repo=iOSbalance97/ViewBox-privado
+          gh api "repos/$repo/releases?per_page=100" > rel.json
+          queda=$(jq -r '[.[] | select(.tag_name|startswith("viewbox-"))
+                 | select([.assets[].name] as $a | ($a|index("ViewBox-PRIV-iPhone.ipa")) and ($a|index("ViewBox-PRIV-Android.apk")) and ($a|index("ViewBox-PRIV-TV.apk")))]
+                 | sort_by(.created_at) | last | .tag_name // empty' rel.json)
+          if [ -z "$queda" ]; then echo "::warning::No hay ninguna versión PRIV completa: no se borra nada en $repo."; exit 0; fi
+          echo "Se queda: $queda"
+          jq -r --arg q "$queda" '.[] | select(.tag_name != $q) | "\(.id) \(.tag_name)"' rel.json | while read -r id etiqueta; do
+            echo "Borrar versión: $etiqueta"
+            if [ "$MODO" = "Borrar" ]; then
+              gh api -X DELETE "repos/$repo/releases/$id"
+              gh api -X DELETE "repos/$repo/git/refs/tags/$etiqueta" || true
+            fi
+          done
