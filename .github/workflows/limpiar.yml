@@ -33,7 +33,7 @@ jobs:
           gh api "repos/$repo/releases?per_page=100" > rel.json
           queda=$(jq -r '[.[] | select(.tag_name|startswith("viewbox-public-"))
                  | select([.assets[].name] as $a | ($a|index("ViewBox-PUBLIC-iPhone.ipa")) and ($a|index("ViewBox-PUBLIC-Android.apk")) and ($a|index("ViewBox-PUBLIC-TV.apk")))]
-                 | sort_by(.created_at) | last | .tag_name // empty' rel.json)
+                 | sort_by(.published_at, .id) | last | .tag_name // empty' rel.json)
           if [ -z "$queda" ]; then echo "::warning::No hay ninguna versión pública completa: no se borra nada en $repo."; exit 0; fi
           echo "Se queda: $queda"
           jq -r --arg q "$queda" '.[] | select(.tag_name != $q) | "\(.id) \(.tag_name)"' rel.json | while read -r id etiqueta; do
@@ -58,7 +58,7 @@ jobs:
           gh api "repos/$repo/releases?per_page=100" > rel.json
           queda=$(jq -r '[.[] | select(.tag_name|startswith("viewbox-"))
                  | select([.assets[].name] as $a | ($a|index("ViewBox-PRIV-iPhone.ipa")) and ($a|index("ViewBox-PRIV-Android.apk")) and ($a|index("ViewBox-PRIV-TV.apk")))]
-                 | sort_by(.created_at) | last | .tag_name // empty' rel.json)
+                 | sort_by(.published_at, .id) | last | .tag_name // empty' rel.json)
           if [ -z "$queda" ]; then echo "::warning::No hay ninguna versión PRIV completa: no se borra nada en $repo."; exit 0; fi
           echo "Se queda: $queda"
           jq -r --arg q "$queda" '.[] | select(.tag_name != $q) | "\(.id) \(.tag_name)"' rel.json | while read -r id etiqueta; do
