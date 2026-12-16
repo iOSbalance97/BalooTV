@@ -45,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -99,10 +100,20 @@ fun PartyScreen(
             onDispose { PartyCompanion.leave() }
         }
     }
+    // ViewBox: al tocar fuera de un campo de texto se cierra el teclado (en el iPhone no se cerraba nunca).
+    val focoTeclado = androidx.compose.ui.platform.LocalFocusManager.current
+    val teclado = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     AnimatedContent(
         targetState = linkable && companion.active,
         transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                androidx.compose.foundation.gestures.detectTapGestures(onTap = {
+                    focoTeclado.clearFocus()
+                    teclado?.hide()
+                })
+            },
     ) { linked ->
         if (linked) {
             PartyCompanionScreen(onBack = onBack)
