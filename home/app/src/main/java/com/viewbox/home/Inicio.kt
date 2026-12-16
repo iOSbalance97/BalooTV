@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -121,11 +122,16 @@ fun PantallaInicio(
         // Apps favoritas.
         Texto("Tus apps", 13.sp, FontWeight.SemiBold)
         Spacer(Modifier.height(9.dp))
+        // La fila tiene margen de sobra arriba y a los lados para que el brillo del icono enfocado se vea entero;
+        // se sube y se corre a la izquierda lo mismo para que los iconos sigan en su sitio.
         LazyRow(
-            modifier = Modifier.fillMaxWidth().height(132.dp),
+            modifier = Modifier
+                .offset(x = (-30).dp, y = (-36).dp)
+                .fillMaxWidth()
+                .height(164.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            contentPadding = PaddingValues(horizontal = 10.dp)
+            contentPadding = PaddingValues(start = 40.dp, end = 40.dp, top = 36.dp, bottom = 6.dp)
         ) {
             itemsIndexed(favoritas, key = { _, a -> a.paquete }) { i, app ->
                 TileApp(
@@ -143,7 +149,6 @@ fun PantallaInicio(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Texto("OK · abrir", 9.sp, color = BlancoTenue)
             Texto("Mantén OK · ordenar, quitar u ocultar apps", 9.sp, color = BlancoTenue)
@@ -273,8 +278,8 @@ fun TileApp(
                         val r = size.minDimension / 2f
                         if (foco) {
                             drawCircle(
-                                Brush.radialGradient(listOf(app.color.copy(alpha = 0.5f), Color.Transparent), center, r * 2.1f),
-                                radius = r * 2.1f
+                                Brush.radialGradient(listOf(app.color.copy(alpha = 0.5f), Color.Transparent), center, r * 1.8f),
+                                radius = r * 1.8f
                             )
                         }
                         if (aro != Color.Transparent) {

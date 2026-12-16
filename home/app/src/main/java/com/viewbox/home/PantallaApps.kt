@@ -73,28 +73,27 @@ fun PantallaApps(
     }
 
     Box(Modifier.fillMaxSize()) {
+      Column(Modifier.fillMaxSize()) {
+        // Cabecera fija: solo se desplazan las apps.
+        Column(Modifier.padding(start = 60.dp, end = 60.dp, top = 32.dp)) {
+            Texto("Tus apps", 30.sp, FontWeight.SemiBold, espaciado = (-0.5).sp)
+            Spacer(Modifier.height(5.dp))
+            Texto(
+                if (moviendo != null) "Muévela con ← y →. OK o Atrás para dejarla ahí."
+                else "OK · abrir   ·   Mantén OK · mover, añadir a inicio, quitar u ocultar",
+                12.sp, color = BlancoSuave
+            )
+        }
         LazyVerticalGrid(
             columns = GridCells.Fixed(7),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 60.dp, end = 60.dp, top = 32.dp, bottom = 40.dp),
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentPadding = PaddingValues(start = 60.dp, end = 60.dp, top = 18.dp, bottom = 40.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }, key = "cabecera") {
-                Column {
-                    Texto("Tus apps", 30.sp, FontWeight.SemiBold, espaciado = (-0.5).sp)
-                    Spacer(Modifier.height(5.dp))
-                    Texto(
-                        if (moviendo != null) "Muévela con ← y →. OK o Atrás para dejarla ahí."
-                        else "OK · abrir   ·   Mantén OK · mover, añadir a inicio, quitar u ocultar",
-                        12.sp, color = BlancoSuave
-                    )
-                }
-            }
             item(span = { GridItemSpan(maxLineSpan) }, key = "titulo-favoritas") {
                 Texto(
-                    "EN INICIO · ${favoritas.size}", 10.sp, FontWeight.SemiBold, BlancoTenue, espaciado = 1.sp,
-                    modifier = Modifier.padding(top = 8.dp)
+                    "EN INICIO · ${favoritas.size}", 10.sp, FontWeight.SemiBold, BlancoTenue, espaciado = 1.sp
                 )
             }
             itemsIndexed(favoritas, key = { _, a -> "f-" + a.paquete }) { i, app ->
@@ -140,6 +139,8 @@ fun PantallaApps(
                 }
             }
         }
+
+      }
 
         val abierto = opcionesDe
         if (abierto != null) {

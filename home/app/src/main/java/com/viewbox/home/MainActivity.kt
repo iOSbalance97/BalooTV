@@ -91,6 +91,7 @@ private fun App(vueltas: Int, botonInicio: Int) {
             Apps.cargar(context) to SeguirViendo.cargar(context)
         }
         Apps.prepararPrimeraVez(prefs, apps)
+        Apps.ocultarNoDeseadas(prefs, apps)
         favoritasPaq = prefs.favoritas
         ocultasPaq = prefs.ocultas
         todas = apps
@@ -222,6 +223,7 @@ private fun App(vueltas: Int, botonInicio: Int) {
                 alQuitar = { app -> guardarFavoritas(favoritasPaq - app.paquete) },
                 alAnadir = { app -> guardarFavoritas(favoritasPaq + app.paquete) },
                 alOcultar = { app ->
+                    prefs.mostradas = prefs.mostradas - app.paquete
                     guardarOcultas(ocultasPaq + app.paquete)
                     guardarFavoritas(favoritasPaq - app.paquete)
                 }
@@ -252,7 +254,10 @@ private fun App(vueltas: Int, botonInicio: Int) {
                     prefs.sustituirGoogleTv = sustituirGoogleTv
                 },
                 alAjustesSistema = { Apps.abrirAjustesDelSistema(context) },
-                alMostrar = { app -> guardarOcultas(ocultasPaq - app.paquete) },
+                alMostrar = { app ->
+                    prefs.mostradas = prefs.mostradas + app.paquete
+                    guardarOcultas(ocultasPaq - app.paquete)
+                },
                 alLiberar = { app -> Apps.abrirInfoDelSistema(context, app.paquete) }
             )
         }

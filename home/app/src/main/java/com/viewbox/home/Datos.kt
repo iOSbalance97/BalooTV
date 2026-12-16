@@ -34,8 +34,11 @@ private val FAVORITAS_INICIALES = listOf(
 )
 
 /** Apps que se ocultan solas la primera vez (se pueden volver a mostrar en Ajustes). */
-private fun ocultarDeEntrada(nombre: String): Boolean =
-    nombre.equals("YouTube Music", ignoreCase = true) || nombre.contains("Xiaomi TV", ignoreCase = true)
+private fun ocultarDeEntrada(nombre: String): Boolean {
+    // Sin espacios, signos ni mayúsculas: «Xiaomi TV+», «Xiaomi TV», «YouTube Music»…
+    val limpio = nombre.lowercase().filter { it.isLetterOrDigit() }
+    return "xiaomitv" in limpio || "youtubemusic" in limpio
+}
 
 /** Lo que ViewBox Home guarda en el TV Box. */
 class Preferencias(context: Context) {
@@ -52,6 +55,11 @@ class Preferencias(context: Context) {
     var ocultas: Set<String>
         get() = prefs.getStringSet("ocultas", emptySet()).orEmpty().toSet()
         set(v) = prefs.edit { putStringSet("ocultas", v.toSet()) }
+
+    /** Apps que el usuario ha vuelto a mostrar a mano: no se ocultan solas otra vez. */
+    var mostradas: Set<String>
+        get() = prefs.getStringSet("mostradas", emptySet()).orEmpty().toSet()
+        set(v) = prefs.edit { putStringSet("mostradas", v.toSet()) }
 
     var fondoDinamico: Boolean
         get() = prefs.getBoolean("fondo_dinamico", true)
@@ -108,6 +116,15 @@ object Apps {
         prefs.ocultas = ocultas
         prefs.favoritas = favoritas
         prefs.inicializado = true
+    }
+
+    /** Cada vez que se cargan las apps: Xiaomi TV y YouTube Music se ocultan solas, salvo que las hayas vuelto a mostrar. */
+    fun ocultarNoDeseadas(prefs: Preferencias, apps: List<AppTV>) {
+        val mostradas = prefs.mostradas
+        val nuevas = apps.filter { ocultarDeEntrada(it.nombre) && it.paquete !in mostradas }.map { it.paquete }.toSet()
+        if (nuevas.isEmpty() || prefs.ocultas.containsAll(nuevas)) return
+        prefs.ocultas = prefs.ocultas + nuevas
+        prefs.favoritas = prefs.favoritas.filter { it !in nuevas }
     }
 
     fun abrir(context: Context, paquete: String) {
