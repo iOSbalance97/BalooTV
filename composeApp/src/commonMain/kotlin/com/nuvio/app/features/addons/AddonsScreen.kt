@@ -167,6 +167,12 @@ private fun AddonsPageHeader(
         SectionHeader("Configurar otro dispositivo")
         ViewBoxTraspasoCard()
 
+        // ViewBox: Xperience, catálogo adicional que cada uno configura aparte (desaparece al añadirlo).
+        if (uiState.addons.none { ViewBoxXperience.esXperience(it.manifestUrl) }) {
+            SectionHeader("Xperience (catálogo adicional)")
+            ViewBoxXperienceCard()
+        }
+
         SectionHeader(stringResource(Res.string.addons_section_installed))
         if (uiState.addons.isEmpty()) {
             EmptyStateCard(usePersonalMediaCopy = usePersonalMediaCopy)

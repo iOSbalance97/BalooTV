@@ -144,6 +144,9 @@ fun ViewBoxBienvenidaScreen(
                 TextButton(onClick = onTerminar, enabled = !ocupado, modifier = Modifier.fillMaxWidth()) {
                     Text("Empezar desde cero")
                 }
+                // ViewBox: Xperience no viene dentro; aquí se avisa y se lleva a su web.
+                Spacer(modifier = Modifier.height(20.dp))
+                ViewBoxXperienceAviso()
             }
         }
     }
